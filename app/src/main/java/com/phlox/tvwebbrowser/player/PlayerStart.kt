@@ -42,6 +42,6 @@ class PlayerStart(private val now: () -> Long) {
 
     companion object {
         /** A video the rules opened shows its first frame within this time, or goes back to the page */
-        const val TIMEOUT_MS = 5000L
+        const val TIMEOUT_MS = 8000L
     }
 }

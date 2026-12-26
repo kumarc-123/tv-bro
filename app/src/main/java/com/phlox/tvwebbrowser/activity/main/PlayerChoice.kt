@@ -11,8 +11,9 @@ import com.phlox.tvwebbrowser.webengine.PageVideoMatch
  * 2. the video is protected (DRM, [MediaState.drm]): the built-in player can not play it;
  * 3. no stream of it is known: the page streams it itself, or it may be one of several ([PageVideoMatch.video] null);
  * 4. it is shorter than [MIN_DURATION] seconds (ads, previews), and not a live stream;
- * 5. what the rules need came later than [WINDOW_MS] after the video went fullscreen: the page played it meanwhile,
- *    and a switch would surprise;
+ * 5. what the rules need came after the page played the video in fullscreen for [WINDOW_MS], where a switch would
+ *    surprise. The time the video only loads does not count (a slow TV or network finds the stream late too), but the
+ *    rules never wait longer than [MAX_WAIT_MS];
  * 6. else the built-in player plays it from the second the page is at ([Host.openBuiltInPlayer]).
  * The rules decide each time a video goes fullscreen, and again when the element plays another video
  * ([MediaState.source]: an ad, then the film); not while the built-in player is open ([playerOpen]), and not again on
@@ -58,10 +59,15 @@ class PlayerChoice(private val host: Host, private val now: () -> Long) {
     private var page: String? = null
     /** The page keeps its videos in its own player */
     private var keptByPage = false
-    /** A video is in fullscreen: [source] is what it plays, [since] when it went fullscreen or began to play it */
+    /**
+     * A video is in fullscreen: [source] is what it plays, [startedAt] when it went fullscreen or began to play it,
+     * [since] the same or later, when it last stopped loading ([loading]) and played on
+     */
     private var watching = false
     private var source: String? = null
+    private var startedAt = 0L
     private var since = 0L
+    private var loading = false
     /** The rules decided for this video: the built-in player opened, or the page plays it */
     private var decided = false
 
@@ -122,9 +128,15 @@ class PlayerChoice(private val host: Host, private val now: () -> Long) {
         if (!watching || media.source != source) {
             watching = true
             source = media.source
-            since = now()
+            startedAt = now()
+            since = startedAt
+            loading = false
             decided = false
         }
+        // plays but does not go on; a paused video is not loading: the user stopped it
+        val loads = media.playing && media.rate == 0.0
+        if (loads || loading) since = now()
+        loading = loads
         if (decided || playerOpen) return
         decided = decide(media)
     }
@@ -132,7 +144,7 @@ class PlayerChoice(private val host: Host, private val now: () -> Long) {
     /** @return false while the rules wait for what they need to know (the stream, the duration) */
     private fun decide(media: MediaState): Boolean {
         if (!builtInPlayerPreferred || keptByPage || media.drm) return true
-        val late = now() - since > WINDOW_MS
+        val late = now() - since > WINDOW_MS || now() - startedAt > MAX_WAIT_MS
         val video = match.video ?: return late
         if (!media.live) {
             val duration = media.duration ?: return late
@@ -144,8 +156,10 @@ class PlayerChoice(private val host: Host, private val now: () -> Long) {
     }
 
     companion object {
-        /** Milliseconds after the video went fullscreen in which the rules may still give it to the built-in player */
-        const val WINDOW_MS = 1000L
+        /** Milliseconds the page may play the video in fullscreen before it keeps it */
+        const val WINDOW_MS = 3000L
+        /** Milliseconds after the video went fullscreen when the page keeps it, also one that still loads */
+        const val MAX_WAIT_MS = 10_000L
         /** Seconds: shorter videos (ads, previews) stay with the page */
         const val MIN_DURATION = 60.0
     }

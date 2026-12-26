@@ -17,6 +17,8 @@ import androidx.media3.common.Tracks
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.phlox.tvwebbrowser.activity.main.VideoModeController
@@ -104,7 +106,12 @@ class NativePlayer(context: Context) {
             val referer = Referrer.of(frame, spec.uri.toString())
             if (referer == null) spec else spec.withAdditionalHeaders(mapOf(ExternalVideoPlayer.REFERER to referer))
         }
-        val player = ExoPlayer.Builder(context)
+        val loadControl = DefaultLoadControl.Builder()
+        BufferBudget.bytesFor(context)?.let { loadControl.setTargetBufferBytes(it) }
+        // a decoder that does not start (some TVs list ones that can not) leaves the video to the next one
+        val renderers = DefaultRenderersFactory(context).setEnableDecoderFallback(true)
+        val player = ExoPlayer.Builder(context, renderers)
+            .setLoadControl(loadControl.build())
             .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, referring)))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)

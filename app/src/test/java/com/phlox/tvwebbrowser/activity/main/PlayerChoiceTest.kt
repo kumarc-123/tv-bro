@@ -20,9 +20,9 @@ class PlayerChoiceTest {
 
     private fun media(position: Double = 725.0, duration: Double? = 1352.0, fullscreen: Boolean = true,
                       live: Boolean = false, drm: Boolean = false, source: String? = "blob:https://kino.example/film",
-                      at: Long = time) =
+                      at: Long = time, rate: Double = 1.0) =
         MediaState(playing = true, position = position, duration = duration, fullscreen = fullscreen, at = at,
-            live = live, drm = drm, source = source)
+            live = live, drm = drm, source = source, rate = rate)
 
     /** The page plays [media] of [match] and puts it in fullscreen */
     private fun goFullscreen(media: MediaState = media(), match: PageVideoMatch = PageVideoMatch(stream)) {
@@ -65,7 +65,7 @@ class PlayerChoiceTest {
     }
 
     @Test
-    fun aStreamFoundWithinASecondStillGoesToTheBuiltInPlayer() {
+    fun aStreamFoundInTimeStillGoesToTheBuiltInPlayer() {
         goFullscreen(match = PageVideoMatch.NONE)
         time += 800
         choice.setMatch(PageVideoMatch(stream))
@@ -75,10 +75,28 @@ class PlayerChoiceTest {
     @Test
     fun aStreamFoundLaterStaysWithThePageButDownOpensIt() {
         goFullscreen(match = PageVideoMatch.NONE)
-        time += 1500
+        time += PlayerChoice.WINDOW_MS + 500
         choice.setMatch(PageVideoMatch(stream))
         assertEquals(emptyList<Pair<String, Double>>(), opened)
         assertEquals(PlayerChoice.Down.BUILT_IN_PLAYER, choice.down)
+    }
+
+    @Test
+    fun theTimeAVideoLoadsDoesNotCount() {
+        goFullscreen(media(rate = 0.0), PageVideoMatch.NONE)
+        time += 6000
+        choice.setMedia(media())
+        time += 1000
+        choice.setMatch(PageVideoMatch(stream))
+        assertEquals(1, opened.size)
+    }
+
+    @Test
+    fun aVideoThatLoadsForeverStaysWithThePage() {
+        goFullscreen(media(rate = 0.0), PageVideoMatch.NONE)
+        time += PlayerChoice.MAX_WAIT_MS + 100
+        choice.setMatch(PageVideoMatch(stream))
+        assertEquals(emptyList<Pair<String, Double>>(), opened)
     }
 
     @Test
@@ -106,7 +124,7 @@ class PlayerChoiceTest {
     }
 
     @Test
-    fun aLengthKnownWithinASecondCounts() {
+    fun aLengthKnownInTimeCounts() {
         goFullscreen(media(duration = null))
         assertEquals(emptyList<Pair<String, Double>>(), opened)
         time += 500
@@ -115,9 +133,9 @@ class PlayerChoiceTest {
     }
 
     @Test
-    fun aLengthStillUnknownAfterASecondStaysWithThePage() {
+    fun aLengthKnownTooLateStaysWithThePage() {
         goFullscreen(media(duration = null))
-        time += 1200
+        time += PlayerChoice.WINDOW_MS + 200
         choice.setMedia(media())
         assertEquals(emptyList<Pair<String, Double>>(), opened)
     }
