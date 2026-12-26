@@ -199,7 +199,9 @@ private fun ColumnScope.Videos(videos: List<HomeVideo>, actions: HomeActions, fo
                 .clip(RoundedCornerShape(12.dp))) {
                 Picture(first, HomeType.Digit)
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(6.dp).background(HomeColors.Ink)) {
-                    Box(Modifier.fillMaxWidth(first.video.progress).fillMaxHeight().background(HomeColors.Focus))
+                    //on the marigold plate it would be lost
+                    Box(Modifier.fillMaxWidth(first.video.progress).fillMaxHeight()
+                        .background(if (colors.focused) HomeColors.Text else HomeColors.Focus))
                 }
             }
             Spacer(Modifier.height(8.dp))
