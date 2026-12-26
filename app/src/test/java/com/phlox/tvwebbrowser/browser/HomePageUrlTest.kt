@@ -29,6 +29,17 @@ class HomePageUrlTest {
     }
 
     @Test
+    fun theBuiltInPageIsToldFromOtherHomePages() {
+        config.homePageMode = HomePageMode.HOME_PAGE
+        assertTrue(HomePageUrl.isBuiltIn(Config.HOME_URL_ALIAS, config))
+        assertTrue(HomePageUrl.isBuiltIn(Config.HOME_PAGE_URL, config))
+        assertFalse(HomePageUrl.isBuiltIn("https://example.com/", config))
+        assertFalse(HomePageUrl.isBuiltIn(null, config))
+        config.homePageMode = HomePageMode.BLANK
+        assertFalse(HomePageUrl.isBuiltIn(Config.HOME_URL_ALIAS, config))
+    }
+
+    @Test
     fun blankHomePage() {
         config.homePageMode = HomePageMode.BLANK
         assertEquals("about:blank", resolve())

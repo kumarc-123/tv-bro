@@ -1,12 +1,21 @@
 [
   {
+    "id": "anek",
+    "name": "Anek Latin",
+    "license": "SIL Open Font License, Version 1.1",
+    "licenseFile": "ofl-anek.txt",
+    "copyright": "Copyright 2021 The Anek Project Authors (https://github.com/EkType/Anek)",
+    "url": "https://github.com/EkType/Anek",
+    "note": "The font of the home screen of the TV interface."
+  },
+  {
     "id": "androidx",
     "name": "AndroidX",
     "license": "Apache License 2.0",
     "licenseFile": "apache-2.0.txt",
     "copyright": "Copyright The Android Open Source Project",
     "url": "https://github.com/androidx/androidx",
-    "includes": "AppCompat, Activity, Fragment, Core, Collection, ConstraintLayout, RecyclerView, Lifecycle, Room, SQLite, SavedState, WebKit and the libraries they use"
+    "includes": "AppCompat, Activity, Compose, Fragment, Core, Collection, ConstraintLayout, RecyclerView, Lifecycle, Room, SQLite, SavedState, WebKit and the libraries they use"
   },
   {
     "id": "media3",

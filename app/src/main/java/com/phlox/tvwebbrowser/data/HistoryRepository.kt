@@ -6,6 +6,8 @@ import com.phlox.tvwebbrowser.activity.main.HistoryNavigator
 import com.phlox.tvwebbrowser.browser.VisitedHistoryLogger
 import com.phlox.tvwebbrowser.model.HistoryItem
 import com.phlox.tvwebbrowser.model.dao.HistoryDao
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * The browsing history.
@@ -19,10 +21,27 @@ class HistoryRepository(private val dao: HistoryDao) : VisitedHistoryLogger.Stor
     }
 
     /**
+     * What else is kept of the visited pages and goes with them (the unfinished videos of the home screen); called on
+     * the main thread
+     */
+    interface Follower {
+        fun onDeleted(urls: Collection<String>)
+        /** The visits before [time] (milliseconds since the epoch) are deleted; Long.MAX_VALUE: all of them */
+        fun onDeletedBefore(time: Long)
+    }
+
+    var follower: Follower? = null
+
+    private suspend fun deleteBefore(time: Long) {
+        dao.deleteWhereTimeLessThan(time)
+        withContext(Dispatchers.Main.immediate) { follower?.onDeletedBefore(time) }
+    }
+
+    /**
      * Deletes the visits older than the [retention] (Settings, Advanced). Nothing else limits the history.
      */
     suspend fun trim(retention: Config.HistoryRetention, now: Long = System.currentTimeMillis()) {
-        dao.deleteWhereTimeLessThan(now - retention.days * DAY)
+        deleteBefore(now - retention.days * DAY)
     }
 
     suspend fun last(limit: Int): List<HistoryItem> = dao.last(limit)
@@ -49,9 +68,12 @@ class HistoryRepository(private val dao: HistoryDao) : VisitedHistoryLogger.Stor
      */
     override suspend fun all(): List<HistoryItem> = dao.allByTime()
 
-    override suspend fun delete(items: List<HistoryItem>) = dao.delete(*items.toTypedArray())
+    override suspend fun delete(items: List<HistoryItem>) {
+        dao.delete(*items.toTypedArray())
+        withContext(Dispatchers.Main.immediate) { follower?.onDeleted(items.map { it.url }) }
+    }
 
-    override suspend fun deleteAll() = dao.deleteWhereTimeLessThan(Long.MAX_VALUE)
+    override suspend fun deleteAll() = deleteBefore(Long.MAX_VALUE)
 
     override suspend fun insert(item: HistoryItem): Long = dao.insert(item)
 

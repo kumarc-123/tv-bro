@@ -26,6 +26,8 @@ object KidsProfileData {
     suspend fun delete(context: Context) {
         val app = context.applicationContext
         val container = TVBro.container
+        //its files go with the directory of the profile: nothing may write them again after it
+        container.forgetKidsWatchProgress()
         container.tabWrites.awaitPending()
         container.closeKidsDatabase()
         container.mainData.downloads.deleteEndedOfKids()

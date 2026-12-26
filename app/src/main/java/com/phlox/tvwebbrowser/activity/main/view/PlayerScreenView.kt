@@ -38,6 +38,7 @@ import com.phlox.tvwebbrowser.player.PlayerStart
 import com.phlox.tvwebbrowser.player.PlayerTracks
 import com.phlox.tvwebbrowser.utils.ExternalVideoPlayer
 import com.phlox.tvwebbrowser.webengine.MediaCommand
+import com.phlox.tvwebbrowser.webengine.MediaState
 import com.phlox.tvwebbrowser.webengine.PageVideo
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -135,6 +136,9 @@ class PlayerScreenView @JvmOverloads constructor(
     private var matchFrameRate = false
 
     val isOpen: Boolean get() = isVisible
+
+    /** Follows the video of the page while the player plays it instead of the page; null when it does no more */
+    var onPageMedia: ((MediaState?) -> Unit)? = null
 
     /** The video is the one the page plays: Up gives it back to the page */
     private var pageMedia = false
@@ -308,6 +312,7 @@ class PlayerScreenView @JvmOverloads constructor(
     fun enterPictureInPicture() {
         if (!isOpen || player.state.value == null || !pictureInPictureAvailable) return
         val playing = player
+        if (pageMedia) onPageMedia?.invoke(null)
         vb.vPanel.close()
         stateJob?.cancel()
         stateJob = null
@@ -332,6 +337,7 @@ class PlayerScreenView @JvmOverloads constructor(
         if (!isOpen) return
         //where the page goes on with its video (the state is gone with the player)
         val position = if (pageMedia) player.state.value?.media?.positionAt(SystemClock.elapsedRealtime()) else null
+        if (pageMedia) onPageMedia?.invoke(null)
         vb.vPanel.close()
         hideError()
         start.stop()
@@ -396,7 +402,9 @@ class PlayerScreenView @JvmOverloads constructor(
             vb.vOsd.setInfo(title, caption(state.video, state.videoHeight, site))
         }
         if (matchFrameRate) frameRates.request(state.frameRate)
-        keys.setMedia(if (state.error == null) state.media else null)
+        val media = if (state.error == null) state.media else null
+        keys.setMedia(media)
+        if (pageMedia) onPageMedia?.invoke(media)
         vb.pbBuffering.isVisible = state.buffering && state.error == null
         val error = state.error
         val showError = error != null

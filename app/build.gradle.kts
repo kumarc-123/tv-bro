@@ -1,6 +1,7 @@
 plugins {
     id("tvbro.android.application")
     alias(libs.plugins.ksp)
+    alias(libs.plugins.compose.compiler)
 }
 
 /** Picture-in-picture of the built-in player: `BuildConfig.PICTURE_IN_PICTURE` and its activities in the manifest */
@@ -96,6 +97,7 @@ android {
 
     buildFeatures {
         viewBinding = true
+        compose = true
         buildConfig = true
     }
 
@@ -139,6 +141,7 @@ dependencies {
     implementation(libs.androidx.webkit)
     implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.recyclerview)
+    implementation(libs.androidx.compose.foundation)
     implementation(libs.kotlin.stdlib)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.lifecycle.runtime.ktx)

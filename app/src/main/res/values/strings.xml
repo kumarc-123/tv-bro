@@ -857,4 +857,14 @@
     <string name="bar_layout_moving">↑ ↓ to move, OK when done</string>
     <string name="bar_layout_unavailable">Not available now</string>
     <string name="bar_layout_buttons">Buttons: %1$d/%2$d</string>
+    <!-- the home screen of the TV interface; its name is a working one -->
+    <string name="home_brand" translatable="false">Nodi</string>
+    <string name="home_search">Search or type an address</string>
+    <string name="home_add_site">Add a site</string>
+    <string name="home_last_page">Last page</string>
+    <string name="home_no_videos">Videos you don\'t finish show up here, so you can carry on later.</string>
+    <!-- a time, as 31:20 -->
+    <string name="home_carry_on">Carry on from %1$s</string>
+    <!-- a time, as 31:20, and the name of a site -->
+    <string name="home_carry_on_site">Carry on from %1$s on %2$s</string>
 </resources>

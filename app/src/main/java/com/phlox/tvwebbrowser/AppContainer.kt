@@ -7,6 +7,7 @@ import com.phlox.tvwebbrowser.browser.TabFilesStore
 import com.phlox.tvwebbrowser.browser.adblock.AdBlockService
 import com.phlox.tvwebbrowser.browser.sitefilter.SiteFilterService
 import com.phlox.tvwebbrowser.data.DataRepositories
+import com.phlox.tvwebbrowser.home.WatchProgress
 import com.phlox.tvwebbrowser.service.downloads.DownloadServiceClient
 import com.phlox.tvwebbrowser.singleton.AppDatabase
 import com.phlox.tvwebbrowser.utils.SerialWriteQueue
@@ -23,6 +24,7 @@ class AppContainer(context: Context) {
     companion object {
         /** Where the files of the tabs of the kids profile are, in the files and cache directories */
         const val KIDS_DIR = "kids"
+        private const val WATCHING_DIR = "watching"
     }
 
     private val appContext = context.applicationContext
@@ -44,6 +46,13 @@ class AppContainer(context: Context) {
     /** Engine states and thumbnails of the tabs of the profile shown ([AppContext.kidsProfile]) */
     val tabFiles: TabFilesStore
         get() = if (AppContext.kidsProfile) kidsTabFiles else mainTabFiles
+
+    private val mainWatchProgress = WatchProgress(File(context.filesDir, WATCHING_DIR), tabWrites)
+    private val kidsWatchProgress = WatchProgress(File(File(context.filesDir, KIDS_DIR), WATCHING_DIR), tabWrites)
+
+    /** The unfinished videos of the profile shown, for the home screen */
+    val watchProgress: WatchProgress
+        get() = if (AppContext.kidsProfile) kidsWatchProgress else mainWatchProgress
 
     /** The sites (registrable domains) of hosts, for ad blocking and the site filter; loaded on first use */
     val publicSuffixList: PublicSuffixList by lazy {
@@ -90,7 +99,10 @@ class AppContainer(context: Context) {
             val database = AppDatabase.instanceForTests ?: mainDatabase
             mainRepositories?.takeIf { it.database === database }?.let { return it }
             return synchronized(this) {
-                mainRepositories?.takeIf { it.database === database } ?: DataRepositories(database).also { mainRepositories = it }
+                mainRepositories?.takeIf { it.database === database } ?: DataRepositories(database).also {
+                    it.history.follower = mainWatchProgress
+                    mainRepositories = it
+                }
             }
         }
 
@@ -109,9 +121,15 @@ class AppContainer(context: Context) {
             return synchronized(this) {
                 val database = testDatabase
                     ?: kidsDatabase ?: AppDatabase.create(appContext, AppDatabase.KIDS_DATABASE_NAME).also { kidsDatabase = it }
-                kidsRepositories?.takeIf { it.database === database } ?: DataRepositories(database).also { kidsRepositories = it }
+                kidsRepositories?.takeIf { it.database === database } ?: DataRepositories(database).also {
+                    it.history.follower = kidsWatchProgress
+                    kidsRepositories = it
+                }
             }
         }
+
+    /** Forgets the unfinished videos of the kids profile (written in the queue of [tabWrites]) */
+    fun forgetKidsWatchProgress() = kidsWatchProgress.onDeletedBefore(Long.MAX_VALUE)
 
     /** Closes the database of the kids profile if it is open, so its files can be deleted (see `KidsProfileData`) */
     fun closeKidsDatabase() {

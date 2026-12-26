@@ -815,6 +815,11 @@ class MainActivity : AppCompatActivity(), BrowserShell.Host {
         return tab
     }
 
+    override fun editHomePageBookmark(place: Int) {
+        val tab = controller.currentTab.value ?: return
+        tabViewHost.uiHost(tab).onEditHomePageBookmarkSelected(place)
+    }
+
     private val tabViewHost = object : BrowserController.TabViewHost {
         override val tabsContainer: ViewGroup
             get() = shell.tabsContainer

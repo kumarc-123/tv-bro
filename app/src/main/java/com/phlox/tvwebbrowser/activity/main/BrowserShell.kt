@@ -184,6 +184,11 @@ interface BrowserShell {
         fun search(text: String)
         /** Opens the url in a new tab at [index] and shows it ([showPage]) */
         fun openInNewTab(url: String, index: Int): BrowserTab?
+        /**
+         * Edits or deletes the bookmark of the home page at the [place], or adds one when there is none
+         * ([com.phlox.tvwebbrowser.model.HomePageLink.order])
+         */
+        fun editHomePageBookmark(place: Int)
         /** Leaves the incognito mode if it is on and finishes the activity */
         fun closeWindow()
         fun toggleIncognitoMode()

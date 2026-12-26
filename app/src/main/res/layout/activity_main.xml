@@ -15,6 +15,15 @@
         android:layout_height="match_parent"
         android:id="@+id/flWebViewContainer" />
 
+    <!-- the home screen, over the built-in home page and under the bar -->
+    <androidx.compose.ui.platform.ComposeView
+        android:id="@+id/vHome"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:elevation="4dp"
+        android:outlineProvider="none"
+        android:visibility="gone" />
+
     <!-- along the top edge of the window, above the bar (its elevation is higher), whether the bar is open or not -->
     <ProgressBar
         style="@android:style/Widget.ProgressBar.Horizontal"
