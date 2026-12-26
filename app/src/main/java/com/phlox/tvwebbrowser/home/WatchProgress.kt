@@ -85,6 +85,13 @@ class WatchProgress(private val dir: File, private val writes: SerialWriteQueue)
         }
     }
 
+    /** Its directory is deleted, after the pending writes: nothing of it stays in memory, and nothing is written */
+    @MainThread
+    fun onFilesDeleted() {
+        loaded = false
+        _videos.value = emptyList()
+    }
+
     fun pictureFile(video: WatchedVideo): File? = video.picture?.let { File(dir, it) }
 
     @MainThread

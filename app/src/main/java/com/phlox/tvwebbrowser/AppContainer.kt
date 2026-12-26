@@ -128,8 +128,8 @@ class AppContainer(context: Context) {
             }
         }
 
-    /** Forgets the unfinished videos of the kids profile (written in the queue of [tabWrites]) */
-    fun forgetKidsWatchProgress() = kidsWatchProgress.onDeletedBefore(Long.MAX_VALUE)
+    /** The files of the unfinished videos of the kids profile are deleted (see `KidsProfileData`) */
+    fun forgetKidsWatchProgress() = kidsWatchProgress.onFilesDeleted()
 
     /** Closes the database of the kids profile if it is open, so its files can be deleted (see `KidsProfileData`) */
     fun closeKidsDatabase() {

@@ -7,9 +7,14 @@ on:
 
 permissions: {}
 
+concurrency:
+  group: redesign-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     permissions:
       contents: read
     steps:
