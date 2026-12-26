@@ -39,3 +39,20 @@ jobs:
       # after the APK: a failing test does not keep it back
       - name: Run the unit tests
         run: ./gradlew testGenericGeckoExcludedDebugUnitTest
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: home-screen
+          path: app/build/home-screen
+          if-no-files-found: ignore
+
+      # TEMPORARY: small copies in the log, to look at the screen without downloading
+      - if: always()
+        run: |
+          cd app/build/home-screen
+          for n in home video-focused empty; do
+            python3 -c "import PIL" 2>/dev/null || pip install -q --break-system-packages pillow
+            python3 -c "from PIL import Image; Image.open('$n.png').convert('RGB').resize((1200,675)).save('$n.jpg', quality=70)"
+            echo "PIC-$n-START"; base64 -w 4000 $n.jpg; echo "PIC-$n-END"
+          done
