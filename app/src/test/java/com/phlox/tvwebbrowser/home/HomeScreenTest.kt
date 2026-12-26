@@ -19,7 +19,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowWindowManagerGlobal
+import org.robolectric.shadows.ShadowInstrumentation
 import java.io.File
 
 /** The home screen on a 1080p TV: the remote goes over it. The pictures of it are kept in build/home-screen */
@@ -45,7 +45,7 @@ class HomeScreenTest {
 
     private fun show(state: HomeState) {
         //a remote, not a finger
-        ShadowWindowManagerGlobal.setInTouchMode(false)
+        ShadowInstrumentation.getInstrumentation().setInTouchMode(false)
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         view = ComposeView(activity)
         activity.setContentView(view)
