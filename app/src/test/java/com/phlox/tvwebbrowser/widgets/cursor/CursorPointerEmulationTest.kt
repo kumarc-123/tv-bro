@@ -10,11 +10,13 @@ import android.view.View
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
 
 /**
@@ -22,6 +24,10 @@ import java.time.Duration
  */
 @RunWith(RobolectricTestRunner::class)
 class CursorPointerEmulationTest {
+    private companion object {
+        val FRAME: Duration = Duration.ofMillis(16)
+    }
+
     private data class Sent(
         /** Sent through the touch path (else the generic motion path) */
         val touch: Boolean,
@@ -297,7 +303,7 @@ class CursorPointerEmulationTest {
             actions.take(3)
         )
         assertTrue(actions.drop(3).dropLast(2).isNotEmpty())
-        assertTrue(actions.drop(3).dropLast(2).all { it == MotionEvent.ACTION_MOVE })
+        assertTrue("$actions", actions.drop(3).dropLast(2).all { it == MotionEvent.ACTION_MOVE })
         assertEquals(listOf(MotionEvent.ACTION_BUTTON_RELEASE, MotionEvent.ACTION_UP), actions.takeLast(2))
     }
 
@@ -532,14 +538,15 @@ class CursorPointerEmulationTest {
         throw AssertionError("the cursor did not move")
     }
 
-    /** Runs tasks of the main looper (the movement loop among them) 16 ms apart, so the cursor accelerates */
+    /** Frames of the display come only when the clock goes on, [FRAME] apart: the cursor moves with them */
+    @Before
+    fun setFrames() {
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(FRAME)
+    }
+
     private fun runFrames(count: Int) {
-        val looper = shadowOf(Looper.getMainLooper())
-        repeat(count) {
-            // the fake clock of Robolectric, which System.currentTimeMillis follows too
-            SystemClock.sleep(16)
-            looper.runOneTask()
-        }
+        repeat(count) { shadowOf(Looper.getMainLooper()).idleFor(FRAME) }
     }
 
     private fun click(delegate: CursorDrawerDelegate) {
