@@ -1,0 +1,36 @@
+name: Build the redesign
+
+# A debug APK of the WebView app to try on a TV, from the branches of the redesign
+on:
+  push:
+    branches: ['redesign/**']
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Build the APK
+        run: ./gradlew assembleGenericGeckoExcludedDebug
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tv-apk
+          path: app/build/outputs/apk/genericGeckoExcluded/debug/*.apk
+          if-no-files-found: error
+
+      # after the APK: a failing test does not keep it back
+      - name: Run the unit tests
+        run: ./gradlew testGenericGeckoExcludedDebugUnitTest
