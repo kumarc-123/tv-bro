@@ -5,7 +5,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Point
-import android.graphics.PointF
 import android.view.WindowManager
 import com.phlox.tvwebbrowser.utils.Utils
 
@@ -29,6 +28,9 @@ class CursorRenderer(context: Context) {
         cursorRadiusPressed = cursorRadius - Utils.D2P(context, 5f).toInt()
     }
 
+    /** Half the side of a square the cursor fits in with any look ([draw] with a multiplier up to 2) */
+    val maxRadius: Int get() = cursorRadius * 2 + strokeWidth.toInt() + 1
+
     /** The look of the grab mode of the cursor */
     enum class Grab {
         NONE,
@@ -39,9 +41,7 @@ class CursorRenderer(context: Context) {
     }
 
     /** [radiusMultiplier] grows the cursor while it appears (not when pressed) */
-    fun draw(canvas: Canvas, position: PointF, pressed: Boolean, grab: Grab, radiusMultiplier: Float) {
-        val cx = position.x
-        val cy = position.y
+    fun draw(canvas: Canvas, cx: Float, cy: Float, pressed: Boolean, grab: Grab, radiusMultiplier: Float) {
         val radius = if (pressed) cursorRadiusPressed.toFloat() else cursorRadius * radiusMultiplier
 
         paint.color = if (grab != Grab.NONE) Color.argb(128, 200, 200, 255) else Color.argb(128, 255, 255, 255)

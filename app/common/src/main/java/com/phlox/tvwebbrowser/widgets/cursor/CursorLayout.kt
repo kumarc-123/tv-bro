@@ -1,9 +1,9 @@
 package com.phlox.tvwebbrowser.widgets.cursor
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.util.AttributeSet
-import android.util.Log
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -31,6 +31,11 @@ class CursorLayout @JvmOverloads constructor(context: Context, attrs: AttributeS
             setWillNotDraw(!value)
         }
     lateinit var cursorDrawerDelegate: CursorDrawerDelegate
+    /**
+     * The cursor, a small view in the overlay of the layout (not a child: the page stays the only one). Moving it only
+     * moves its render node, so the system draws the places it leaves and goes to and not the whole page again.
+     */
+    private var cursorView: CursorView? = null
     private val inputEventsAdapter = DPADNavigationEventsAdapter(
         onDirection = { x, y -> cursorDrawerDelegate.setDirection(x, y) },
         onKeyEvent = { keyEvent -> cursorDrawerDelegate.dispatchKeyEvent(keyEvent) },
@@ -51,6 +56,12 @@ class CursorLayout @JvmOverloads constructor(context: Context, attrs: AttributeS
         setWillNotDraw(false)
         cursorDrawerDelegate = CursorDrawerDelegate(context, this, this)
         cursorDrawerDelegate.init()
+        cursorView = CursorView(context, cursorDrawerDelegate).also { overlay.add(it) }
+        cursorDrawerDelegate.onCursorChanged = ::updateCursorView
+    }
+
+    private fun updateCursorView() {
+        cursorView?.update(shown = drawsCursor)
     }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
@@ -64,11 +75,10 @@ class CursorLayout @JvmOverloads constructor(context: Context, attrs: AttributeS
     override fun setWillNotDraw(willNotDraw: Boolean) {
         inputEventsAdapter.resetState()
         super.setWillNotDraw(willNotDraw)
+        updateCursorView()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        Log.d("CursorLayout", "dispatchKeyEvent: $event")
-
         if (willNotDraw()) return super.dispatchKeyEvent(event)
 
         if (inputEventsAdapter.dispatchKeyEvent(event)) {
@@ -79,8 +89,6 @@ class CursorLayout @JvmOverloads constructor(context: Context, attrs: AttributeS
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        Log.d("CursorLayout", "dispatchGenericMotionEvent: $event")
-
         if (willNotDraw()) return super.dispatchGenericMotionEvent(event)
 
         if (inputEventsAdapter.dispatchGenericMotionEvent(event)) {
@@ -160,19 +168,36 @@ class CursorLayout @JvmOverloads constructor(context: Context, attrs: AttributeS
         set(value) {
             if (field == value) return
             field = value
-            invalidate()
+            updateCursorView()
         }
 
     /** The cursor is on the screen now */
     val drawsCursor: Boolean
         get() = !isInEditMode && !willNotDraw() && !cursorHidden && cursorDrawerDelegate.drawsCursor
 
-    override fun dispatchDraw(canvas: Canvas) {
-        super.dispatchDraw(canvas)
-        if (isInEditMode || willNotDraw() || cursorHidden) {
-            return
+    @SuppressLint("ViewConstructor")
+    private class CursorView(context: Context, private val delegate: CursorDrawerDelegate) : View(context) {
+        private val center = delegate.cursorMaxRadius
+        private var drawnLook: CursorDrawerDelegate.Look? = null
+
+        init {
+            visibility = INVISIBLE
+            // the overlay lays out nothing
+            layout(0, 0, center * 2, center * 2)
         }
 
-        cursorDrawerDelegate.dispatchDraw(canvas)
+        fun update(shown: Boolean) {
+            visibility = if (shown) VISIBLE else INVISIBLE
+            if (!shown) return
+            translationX = delegate.cursorPosition.x - center
+            translationY = delegate.cursorPosition.y - center
+            val look = delegate.look
+            if (look != drawnLook) {
+                drawnLook = look
+                invalidate()
+            }
+        }
+
+        override fun onDraw(canvas: Canvas) = delegate.drawCursor(canvas, center.toFloat(), center.toFloat())
     }
 }

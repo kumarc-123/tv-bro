@@ -57,8 +57,8 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
     /** Where the cursor moves, each component in -1..1; (0, 0) while it stands */
     private val cursorDirection = PointF(0f, 0f)
     val cursorPosition = PointF(0f, 0f)
-    /** Pixels per frame along [cursorDirection]: grows with the acceleration up to the cap */
-    private var cursorSpeed = 0f
+    /** How fast it goes along [cursorDirection]: faster with the acceleration, up to the cap */
+    private val motion = CursorMotion()
     private var lastCursorUpdate = SystemClock.uptimeMillis() - CURSOR_DISAPPEAR_TIMEOUT
     /** The cursor is pressed: the click key is held, or a finger holds the page in the grab mode */
     private var dpadCenterPressed = false
@@ -83,7 +83,12 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
         set(value) {
             scroller.customScrollCallback = value
         }
-    private val cursorHideRunnable = Runnable { surface.invalidate() }
+    /**
+     * The look or the place of the cursor changed. A surface that shows the cursor in a view of its own ([CursorLayout])
+     * sets this; without it the whole surface is drawn again, the cursor in [dispatchDraw].
+     */
+    var onCursorChanged: (() -> Unit)? = null
+    private val cursorHideRunnable = Runnable { redraw() }
     private val mainHandler = Handler(Looper.getMainLooper())
     /**
      * The grab mode, turned on from the menu of the cursor and left with the click key or Back. As a
@@ -163,8 +168,12 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
     private val isCursorDisappear: Boolean
         get() {
             val newTime = SystemClock.uptimeMillis()
-            return newTime - lastCursorUpdate > CURSOR_DISAPPEAR_TIMEOUT
+            return newTime - lastCursorUpdate >= CURSOR_DISAPPEAR_TIMEOUT
         }
+
+    private fun redraw() {
+        onCursorChanged?.invoke() ?: surface.postInvalidate()
+    }
 
     private fun scheduleCursorHide() {
         mainHandler.removeCallbacks(cursorHideRunnable)
@@ -193,6 +202,7 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
         cursorPosition.set(w / 2.0f, h / 2.0f)
         scroller.onSizeChanged(w, h)
         scheduleCursorHide()
+        onCursorChanged?.invoke()
     }
 
     /** Shows the cursor at the point of the surface (kept inside it) */
@@ -219,10 +229,10 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
         scroller.cancelScrollHack()
         pointer.detach()
         cursorDirection.set(0f, 0f)
-        cursorSpeed = 0f
+        motion.stop()
         // null while the view is not attached to a window
         surface.keyDispatcherState?.reset(this)
-        surface.postInvalidate()
+        redraw()
     }
 
     fun canHandleBackNavigation(): Boolean {
@@ -250,7 +260,7 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
         if (newX == 0f && newY == 0f) {
             if (wasMoving) {
                 // the next frame ends the loop and schedules the hiding
-                cursorSpeed = 0f
+                motion.stop()
                 scroller.cancelScrollHack()
             }
             return
@@ -260,7 +270,7 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
             // acceleration of a frame comes from the time since the previous one
             lastCursorUpdate = SystemClock.uptimeMillis()
             surface.removeCallbacks(cursorUpdateRunnable)
-            surface.post(cursorUpdateRunnable)
+            surface.postOnAnimation(cursorUpdateRunnable)
         }
     }
 
@@ -281,7 +291,7 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
                         surface.keyDispatcherState.startTracking(event, this)
                         if (!isCursorDisappear && !dpadCenterPressed) {
                             startPress()
-                            surface.postInvalidate()
+                            redraw()
                             surface.postDelayed(longPressRunnable, LONG_PRESS_TIMEOUT)
                         }
                     }
@@ -292,11 +302,11 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
                         //nop
                     } else if (isCursorDisappear) {
                         lastCursorUpdate = SystemClock.uptimeMillis()
-                        surface.postInvalidate()
+                        redraw()
                         scheduleCursorHide()
                     } else {
                         endPress(cancel = false)
-                        surface.postInvalidate()
+                        redraw()
                     }
                 }
 
@@ -351,7 +361,7 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
         set(value) {
             if (field == value) return
             field = value
-            surface.postInvalidate()
+            redraw()
         }
 
     /** The cursor is drawn on the surface */
@@ -359,14 +369,26 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
         get() = !hidden && (grabMode || !isCursorDisappear)
 
     fun dispatchDraw(canvas: Canvas) {
-        if (drawsCursor) {
-            val grab = when {
-                !grabMode -> CursorRenderer.Grab.NONE
-                grabScrolls -> CursorRenderer.Grab.SCROLL
-                else -> CursorRenderer.Grab.DRAG
-            }
-            renderer.draw(canvas, cursorPosition, dpadCenterPressed, grab, cursorRadiusAnimationMultiplier)
+        if (drawsCursor) drawCursor(canvas, cursorPosition.x, cursorPosition.y)
+    }
+
+    /** Half the side of a square around the cursor that holds it with any look */
+    val cursorMaxRadius: Int get() = renderer.maxRadius
+
+    /** What the cursor looks like now, apart from its place: drawn again only when it changes */
+    val look: Look
+        get() = Look(dpadCenterPressed, grabMode, grabScrolls, cursorRadiusAnimationMultiplier)
+
+    data class Look(val pressed: Boolean, val grab: Boolean, val scrolls: Boolean, val radiusMultiplier: Float)
+
+    /** Draws the cursor with its center at ([cx], [cy]) */
+    fun drawCursor(canvas: Canvas, cx: Float, cy: Float) {
+        val grab = when {
+            !grabMode -> CursorRenderer.Grab.NONE
+            grabScrolls -> CursorRenderer.Grab.SCROLL
+            else -> CursorRenderer.Grab.DRAG
         }
+        renderer.draw(canvas, cx, cy, dpadCenterPressed, grab, cursorRadiusAnimationMultiplier)
     }
 
     /** The grab mode scrolls under a standing cursor ([PointerMode.MOUSE]) rather than dragging */
@@ -386,7 +408,7 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
             dpadCenterPressed = true
             pressPending = true
         }
-        surface.postInvalidate()
+        redraw()
     }
 
     fun exitGrabMode() {
@@ -396,7 +418,7 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
         val moved = PointF.length(cursorPosition.x - pressPoint.x, cursorPosition.y - pressPoint.y)
         endPress(cancel = pressPending || moved < touchSlop)
         grabMode = false
-        surface.postInvalidate()
+        redraw()
     }
 
     private val cursorUpdateRunnable = object : Runnable {
@@ -408,18 +430,18 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
             lastCursorUpdate = newTime
 
             if (cursorDirection.x == 0f && cursorDirection.y == 0f) {
-                cursorSpeed = 0f
+                motion.stop()
                 scroller.cancelScrollHack()
                 scheduleCursorHide()
                 return
             }
             val cfg = AppContext.provideConfig()
             val speedCap = maxSpeedBaselinePx * (cfg.cursorMaxSpeedPercent / 100f)
-            val acceleration = 0.05f * (cfg.cursorAccelerationPercent / 100f) * dTime
-            cursorSpeed = (cursorSpeed + acceleration).coerceAtMost(speedCap)
+            val acceleration = 0.05f * (cfg.cursorAccelerationPercent / 100f)
+            val step = motion.step(dTime, acceleration, speedCap)
             // each axis reaches the cap together with the speed, as when the axes were apart
-            val speedX = cursorDirection.x * cursorSpeed
-            val speedY = cursorDirection.y * cursorSpeed
+            val speedX = cursorDirection.x * step
+            val speedY = cursorDirection.y * step
             surface.removeCallbacks(longPressRunnable)
             if (grabMode && grabScrolls) {
                 // the cursor stands and the page under it scrolls at the speed it would move at
@@ -428,8 +450,8 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
                 val dy = scrollRemainder.y.toInt()
                 scrollRemainder.offset(-dx.toFloat(), -dy.toFloat())
                 scroller.scrollBy(dx, dy, cursorPosition, allowScrollHack = true)
-                surface.invalidate()
-                surface.post(this)
+                redraw()
+                surface.postOnAnimation(this)
                 return
             }
             tmpPointF.set(cursorPosition)
@@ -477,8 +499,8 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
                 pointer.move(cursorPosition.x, cursorPosition.y, dpadCenterPressed)
             }
 
-            surface.invalidate()
-            surface.post(this)
+            redraw()
+            surface.postOnAnimation(this)
         }
     }
 
@@ -500,7 +522,7 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
         animator.duration = 300
         animator.addUpdateListener { valueAnimator ->
             cursorRadiusAnimationMultiplier = valueAnimator.animatedValue as Float
-            surface.postInvalidate()
+            redraw()
         }
         animator.start()
     }
@@ -513,7 +535,7 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
             endPress(cancel = pressPending)
         }
         lastCursorUpdate = SystemClock.uptimeMillis() - CURSOR_DISAPPEAR_TIMEOUT
-        surface.postInvalidate()
+        redraw()
     }
 
     companion object {

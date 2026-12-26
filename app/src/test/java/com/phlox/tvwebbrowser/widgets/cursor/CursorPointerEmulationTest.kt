@@ -417,19 +417,28 @@ class CursorPointerEmulationTest {
         val delegate = attachedDelegate()
         delegate.moveTo(100f, 200f)
         delegate.setDirection(1f, 0f)
-        var lastStep = 0f
+        // a step follows the time since the previous one, so the speeds are compared
+        var movedAt = SystemClock.uptimeMillis()
+        fun speedOf(way: Float): Float {
+            val elapsed = SystemClock.uptimeMillis() - movedAt
+            movedAt += elapsed
+            return way / elapsed
+        }
+        var lastSpeed = 0f
         repeat(5) {
             val (dx, dy) = runUntilMoved(delegate)
+            val speed = speedOf(dx)
             assertEquals(0f, dy, 0f)
-            assertTrue(dx >= lastStep)
-            lastStep = dx
+            assertTrue(speed >= lastSpeed)
+            lastSpeed = speed
         }
 
         delegate.setDirection(0f, -1f)
         val (dx, dy) = runUntilMoved(delegate)
+        val speed = speedOf(-dy)
         // up at the speed reached, not from rest, and no drift to the right
         assertEquals(0f, dx, 0f)
-        assertTrue("step $dy after $lastStep", -dy >= lastStep)
+        assertTrue("speed $speed after $lastSpeed", speed >= lastSpeed)
     }
 
     @Test
