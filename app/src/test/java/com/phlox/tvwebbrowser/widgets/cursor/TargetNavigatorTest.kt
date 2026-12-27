@@ -123,7 +123,7 @@ class TargetNavigatorTest {
         down(KeyEvent.KEYCODE_DPAD_RIGHT)
         wait(320)
         assertTrue(cursor.cursorPosition.x > 100f)
-        assertNull(cursor.target)
+        assertNull(cursor.jumpTarget)
     }
 
     @Test

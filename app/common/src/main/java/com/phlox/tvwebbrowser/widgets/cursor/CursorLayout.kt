@@ -205,7 +205,7 @@ class CursorLayout @JvmOverloads constructor(context: Context, attrs: AttributeS
 
         fun update(shown: Boolean) {
             visibility = if (shown) VISIBLE else INVISIBLE
-            val target = delegate.target
+            val target = delegate.jumpTarget
             if (!shown || target == null) return
             val outset = gap + 4 * density
             layout((target.left - outset).toInt(), (target.top - outset).toInt(),
