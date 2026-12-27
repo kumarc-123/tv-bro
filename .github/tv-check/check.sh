@@ -12,7 +12,7 @@ shot() {
   echo "PIC-$(printf %02d $N)-$1-START"; base64 -w 0 /tmp/s.jpg; echo; echo "PIC-END"
 }
 open() { adb shell am start -W -n $PKG/com.phlox.tvwebbrowser.activity.main.MainActivity -a android.intent.action.VIEW -d "$1" > /dev/null; sleep "${2:-9}"; }
-adb install -r ../../app/build/outputs/apk/genericGeckoExcluded/debug/*.apk
+adb install -r ../../apk/*.apk
 adb logcat -c
 (cd pages && python3 -m http.server 8099 > /dev/null 2>&1) &
 adb shell dumpsys webviewupdate | grep -i current
