@@ -85,13 +85,13 @@ class TargetNavigatorTest {
 
     @Test
     fun whatWasSeenAroundTheRemoteTakesTheNextPressAtOnce() {
-        val next = Jump.To(500f, 200f, RectF(450f, 180f, 550f, 220f))
+        val next = Jump.To(150f, 200f, RectF(100f, 180f, 200f, 220f))
         surroundings = Surroundings(mapOf(JumpDirection.RIGHT to next), button)
         down(KeyEvent.KEYCODE_DPAD_RIGHT)
         answers[0](button)
         pass(100)
         down(KeyEvent.KEYCODE_DPAD_RIGHT)
-        assertEquals(500f, cursor.cursorPosition.x, 0f)
+        assertEquals(150f, cursor.cursorPosition.x, 0f)
         assertEquals(1, asked.size)
         //a page that scrolled, and what was seen long ago, are asked again
         surroundings = Surroundings(mapOf(JumpDirection.RIGHT to button), next)
