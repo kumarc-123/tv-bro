@@ -191,9 +191,10 @@ class TargetNavigator(
         handler.removeCallbacksAndMessages(null)
         waiting = null
         lastJump = SystemClock.uptimeMillis()
-        when (jump) {
+        //on no target the arrows always do something: a cursor that only shows looks broken
+        when (val way = if (jump == Jump.None && delegate.jumpTarget == null) Jump.Free else jump) {
             is Jump.To -> {
-                delegate.jumpTo(jump.x, jump.y, jump.bounds)
+                delegate.jumpTo(way.x, way.y, way.bounds)
                 lookAround()
             }
             Jump.Scrolled -> delegate.leaveTarget()

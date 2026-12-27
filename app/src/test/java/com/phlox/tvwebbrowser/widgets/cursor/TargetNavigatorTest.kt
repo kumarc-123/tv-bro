@@ -102,6 +102,23 @@ class TargetNavigatorTest {
         assertEquals(2, asked.size)
     }
 
+    /** A page that has nothing to go to yet: the cursor moves instead of only showing where it stands */
+    @Test
+    fun onNoTargetTheCursorNeverStandsStill() {
+        down(KeyEvent.KEYCODE_DPAD_DOWN)
+        up(KeyEvent.KEYCODE_DPAD_DOWN)
+        answers[0](Jump.None)
+        assertTrue(cursor.cursorPosition.y > 200f)
+        assertTrue(cursor.drawsCursor)
+        //on a target it stays there
+        down(KeyEvent.KEYCODE_DPAD_RIGHT)
+        answers[1](button)
+        down(KeyEvent.KEYCODE_DPAD_RIGHT)
+        answers[2](Jump.None)
+        assertEquals(300f, cursor.cursorPosition.x, 0f)
+        assertTrue(cursor.drawsTarget)
+    }
+
     @Test
     fun theFrameFollowsATargetThatMoved() {
         val moved = Jump.To(300f, 260f, RectF(250f, 240f, 350f, 280f))

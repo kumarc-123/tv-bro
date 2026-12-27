@@ -7,7 +7,7 @@
  *  {k: "to", x, y, l, t, r, b}: the point to click and the edges of the target, pixels of the view;
  *  {k: "scroll"}: nothing near that way, the page was scrolled instead;
  *  {k: "free"}: the user went into a frame of another site, whose contents can not be seen: it moves freely there;
- *  {k: "none"}: nothing that way.
+ *  {k: "none"}: nothing that way from the target the remote is on.
  * With the direction -1 it only looks, before a key is pressed, and scrolls nothing: {near: [the answer of each
  * direction, null where a press has to ask], here: the target the remote is on as it is now, or null}.
  */
@@ -209,20 +209,27 @@
       if (d < off) { off = d; from = c; }
     });
   }
-  if (!from && !bounds && under && under.tagName === 'IFRAME' && !frameDocument(under)) {
-    var fr = rectOf(under);
-    //a small frame is a button (a share or a captcha box), a player is not
-    if (fr.r - fr.l > 160 && fr.b - fr.t > 100) return looks ? { near: [null, null, null, null], here: null } : { k: 'free' };
+  var foreign = under && under.tagName === 'IFRAME' && !frameDocument(under);
+  if (foreign) {
+    var fr = rectOf(under), shown = clip(fr);
+    //a small frame is a button (a share or a captcha box), a player is not; one that is most of the screen has nothing
+    //around it to go to
+    var most = (shown.r - shown.l) * (shown.b - shown.t) > 0.6 * width * height;
+    if (most || (!from && !bounds && fr.r - fr.l > 160 && fr.b - fr.t > 100)) return looks ? { near: [null, null, null, null], here: null } : { k: 'free' };
   }
   if (!from) found.forEach(function (c) {
     if (x < c.r.l - 1 || x > c.r.r + 1 || y < c.r.t - 1 || y > c.r.b + 1) return;
     var size = (c.r.r - c.r.l) * (c.r.b - c.r.t);
     if (size < fromArea && isInside(under, c.el)) { from = c; fromArea = size; }
   });
+  //a big thing with buttons of its own (a card, a player under its controls): they are reached from its middle
+  var holds = from && found.some(function (c) {
+    return c !== from && isInside(c.el, from.el) && !(x >= c.r.l && x <= c.r.r && y >= c.r.t && y <= c.r.b);
+  });
   var fromPinned = !!under && pinned(from ? from.el : under);
 
   function go() {
-    var f = from ? from.r : { l: x, t: y, r: x, b: y };
+    var f = from && !holds ? from.r : { l: x, t: y, r: x, b: y };
     //the picture and the title of one thing (links to the same page, next to each other) are one stop on the way up and down
     if (!horizontal && from && from.el.href) found.forEach(function (c) {
       var r = c.r;
@@ -303,7 +310,9 @@
       scroller.scrollBy({ left: horizontal ? by : 0, top: horizontal ? 0 : by, behavior: repeat ? 'instant' : 'smooth' });
       return { k: 'scroll' };
     }
-    return looks ? null : { k: 'none' };
+    if (looks) return null;
+    //the remote is on nothing, or on a frame with nothing beyond it: the cursor moves, so it never stands still
+    return { k: from && !foreign ? 'none' : 'free' };
   }
 
   if (!looks) return go();

@@ -43,6 +43,22 @@ jobs:
           path: app/build/outputs/apk/genericGeckoExcluded/debug/*.apk
           if-no-files-found: error
 
+      - name: Try the app on a TV emulator
+        continue-on-error: true
+        timeout-minutes: 18
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export PATH=$PATH:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator
+          IMAGE='system-images;android-34;android-tv;x86'
+          yes | sdkmanager --install "$IMAGE" emulator platform-tools > /dev/null
+          which convert || (sudo apt-get update && sudo apt-get install -y imagemagick) > /dev/null
+          avdmanager create avd -n tv -k "$IMAGE" -d tv_1080p
+          (emulator -avd tv -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > /tmp/emulator.log 2>&1 &)
+          timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || tail -30 /tmp/emulator.log
+          sleep 15
+          bash .github/tv-check/check.sh
+
       # after the APK: a failing test does not keep it back
       - name: Run the unit tests
         run: ./gradlew testGenericGeckoExcludedDebugUnitTest
