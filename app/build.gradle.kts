@@ -14,7 +14,7 @@ android {
     namespace = "com.phlox.tvwebbrowser"
 
     defaultConfig {
-        applicationId = "com.phlox.tvwebbrowser"
+        applicationId = "com.logicruns.tvbrowser"
         versionCode = 89
         versionName = "3.2.1"
     }
@@ -35,7 +35,6 @@ android {
         getByName("debug") {
             // -PdebugNotDebuggable: a debug build ART runs at full speed, for the benchmarks of AdblockBenchActivity
             isDebuggable = !project.hasProperty("debugNotDebuggable")
-            applicationIdSuffix = ".dev"
         }
         getByName("release") {
             isDebuggable = false
@@ -61,7 +60,8 @@ android {
         create("generic") {
             dimension = "appstore"
             isDefault = true
-            buildConfigField("Boolean", "BUILT_IN_AUTO_UPDATE", "true")
+            //latest_version.json tells the versions of TV Bro, which this fork is not
+            buildConfigField("Boolean", "BUILT_IN_AUTO_UPDATE", "false")
             pictureInPicture(true)
         }
         create("google") {

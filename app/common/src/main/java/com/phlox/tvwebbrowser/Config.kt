@@ -42,6 +42,7 @@ class Config(val prefs: SharedPreferences, private val credentialsPrefs: SharedP
         /** When true, analog stick / hat axes from generic motion events are not translated to DPAD keys. */
         const val DISABLE_MOTION_AXES_DPAD_NAVIGATION_KEY = "disable_motion_axes_dpad_navigation"
         const val MOUSE_RIGHT_BUTTON_BACK_KEY = "mouse_right_button_back"
+        const val JUMP_BETWEEN_TARGETS_KEY = "jump_between_targets"
         /** Percent of built-in default (100 = default). Range [CURSOR_PHYSICS_PERCENT_MIN], [CURSOR_PHYSICS_PERCENT_MAX]. */
         const val CURSOR_MAX_SPEED_PERCENT_KEY = "cursor_max_speed_percent"
         const val CURSOR_ACCELERATION_PERCENT_KEY = "cursor_acceleration_percent"
@@ -328,6 +329,16 @@ class Config(val prefs: SharedPreferences, private val credentialsPrefs: SharedP
         get() = prefs.getBoolean(MOUSE_RIGHT_BUTTON_BACK_KEY, true)
         set(value) {
             prefs.edit().putBoolean(MOUSE_RIGHT_BUTTON_BACK_KEY, value).apply()
+        }
+
+    /**
+     * The arrows of the remote jump between the buttons, links and fields of pages instead of moving the cursor (where
+     * the engine finds them, `EngineSpecificSetting.JUMP_BETWEEN_TARGETS`)
+     */
+    var jumpBetweenTargets: Boolean
+        get() = prefs.getBoolean(JUMP_BETWEEN_TARGETS_KEY, true)
+        set(value) {
+            prefs.edit().putBoolean(JUMP_BETWEEN_TARGETS_KEY, value).apply()
         }
 
     /** Virtual cursor max speed as a percent of the default (screen-width–based) cap. */

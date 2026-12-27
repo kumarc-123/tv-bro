@@ -3,6 +3,8 @@ package com.phlox.tvwebbrowser.widgets.cursor
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -40,10 +42,16 @@ class CursorLayout @JvmOverloads constructor(context: Context, attrs: AttributeS
         onDirection = { x, y -> cursorDrawerDelegate.setDirection(x, y) },
         onKeyEvent = { keyEvent -> cursorDrawerDelegate.dispatchKeyEvent(keyEvent) },
         analogStickNavigationEnabled = { !AppContext.provideConfig().disableMotionAxesDpadNavigation },
-        isSoftwareKeyboardVisible = {
-            ViewCompat.getRootWindowInsets(rootView)?.isVisible(WindowInsetsCompat.Type.ime()) == true
-        },
+        isSoftwareKeyboardVisible = ::isSoftwareKeyboardVisible,
     )
+
+    private fun isSoftwareKeyboardVisible(): Boolean =
+        ViewCompat.getRootWindowInsets(rootView)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+
+    /** Set by an engine that finds the targets of its pages: the arrows then jump between them */
+    var targetFinder: TargetFinder? = null
+    private lateinit var targetNavigator: TargetNavigator
+    private var targetView: TargetView? = null
 
     init {
         init()
@@ -57,11 +65,16 @@ class CursorLayout @JvmOverloads constructor(context: Context, attrs: AttributeS
         cursorDrawerDelegate = CursorDrawerDelegate(context, this, this)
         cursorDrawerDelegate.init()
         cursorView = CursorView(context, cursorDrawerDelegate).also { overlay.add(it) }
+        targetNavigator = TargetNavigator(cursorDrawerDelegate,
+            finder = { targetFinder?.takeIf { AppContext.provideConfig().jumpBetweenTargets } },
+            free = { inputEventsAdapter.dispatchKeyEvent(it) })
+        targetView = TargetView(context, cursorDrawerDelegate).also { overlay.add(it) }
         cursorDrawerDelegate.onCursorChanged = ::updateCursorView
     }
 
     private fun updateCursorView() {
         cursorView?.update(shown = drawsCursor)
+        targetView?.update(shown = !isInEditMode && !willNotDraw() && !cursorHidden && cursorDrawerDelegate.drawsTarget)
     }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
@@ -74,6 +87,7 @@ class CursorLayout @JvmOverloads constructor(context: Context, attrs: AttributeS
 
     override fun setWillNotDraw(willNotDraw: Boolean) {
         inputEventsAdapter.resetState()
+        targetNavigator.reset()
         super.setWillNotDraw(willNotDraw)
         updateCursorView()
     }
@@ -81,6 +95,8 @@ class CursorLayout @JvmOverloads constructor(context: Context, attrs: AttributeS
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (willNotDraw()) return super.dispatchKeyEvent(event)
 
+        //the keys of the soft keyboard are its own (the adapter lets them go)
+        if (!isSoftwareKeyboardVisible() && targetNavigator.dispatchKeyEvent(event)) return true
         if (inputEventsAdapter.dispatchKeyEvent(event)) {
             return true
         }
@@ -174,6 +190,47 @@ class CursorLayout @JvmOverloads constructor(context: Context, attrs: AttributeS
     /** The cursor is on the screen now */
     val drawsCursor: Boolean
         get() = !isInEditMode && !willNotDraw() && !cursorHidden && cursorDrawerDelegate.drawsCursor
+
+    /** The frame around the target the remote is on: a marigold line in a dark one, seen on any page */
+    @SuppressLint("ViewConstructor")
+    private class TargetView(context: Context, private val delegate: CursorDrawerDelegate) : View(context) {
+        private val density = resources.displayMetrics.density
+        private val gap = 3 * density
+        private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+        private val frame = RectF()
+
+        init {
+            visibility = INVISIBLE
+        }
+
+        fun update(shown: Boolean) {
+            visibility = if (shown) VISIBLE else INVISIBLE
+            val target = delegate.target
+            if (!shown || target == null) return
+            val outset = gap + 4 * density
+            layout((target.left - outset).toInt(), (target.top - outset).toInt(),
+                (target.right + outset).toInt(), (target.bottom + outset).toInt())
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val inset = 3 * density
+            frame.set(inset, inset, width - inset, height - inset)
+            val radius = 8 * density
+            line.color = OUTLINE
+            line.strokeWidth = 6 * density
+            canvas.drawRoundRect(frame, radius, radius, line)
+            line.color = if (delegate.pressed) PRESSED else COLOR
+            line.strokeWidth = 3.5f * density
+            canvas.drawRoundRect(frame, radius, radius, line)
+        }
+
+        private companion object {
+            const val COLOR = 0xFFFFB72B.toInt()
+            const val PRESSED = 0xFFF2F5EC.toInt()
+            const val OUTLINE = 0xCC10211E.toInt()
+        }
+    }
 
     @SuppressLint("ViewConstructor")
     private class CursorView(context: Context, private val delegate: CursorDrawerDelegate) : View(context) {

@@ -250,6 +250,7 @@ class WebViewWebEngine(val tab: BrowserTab) : WebEngine, VirtualCursorSupport, S
                 addView(webView)
                 cursorDrawerDelegate.callback = this@WebViewWebEngine
                 mouseClicks = WebViewMouseClicks.get(activityContext)
+                targetFinder = PageTargets(webView, this)
             }
             applyPointerMode()
             //a new cursor surface starts in the cursor mode
@@ -548,6 +549,7 @@ class WebViewWebEngine(val tab: BrowserTab) : WebEngine, VirtualCursorSupport, S
         }
 
         override fun onPageStarted(url: String?) {
+            cursorLayout?.cursorDrawerDelegate?.onPageStarted()
             //a page that came in the wrong view (a redirect to or from a page that needs the mobile view, going
             //back) loads again in its own, once. For a redirect WebView (58 at least) still tells the page before
             //it as its url here: a reload would load that one again, so the page is loaded by its url
@@ -742,6 +744,7 @@ class WebViewWebEngine(val tab: BrowserTab) : WebEngine, VirtualCursorSupport, S
                     }
                     //WebView has no blocking of trackers of its own
                     EngineSpecificSetting.TRACKING_PROTECTION -> false
+                    EngineSpecificSetting.JUMP_BETWEEN_TARGETS -> true
                     EngineSpecificSetting.PROXY -> WebViewProxy.isSupported()
                     //through the relay of the DNS (DnsRelay), as through a proxy
                     EngineSpecificSetting.DNS -> WebViewProxy.isSupported()

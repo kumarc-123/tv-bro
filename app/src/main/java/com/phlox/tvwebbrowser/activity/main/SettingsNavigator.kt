@@ -58,7 +58,7 @@ class SettingsNavigator(
         CHANNEL_BOOKMARKS, CHANNEL_BOOKMARKS_SOURCE, CHANNEL_TABS, CHANNEL_DOWNLOADS,
         SITE_VIEW, USER_AGENT, USER_AGENT_STRING, AUTOPLAY, AD_BLOCK, TRACKING_PROTECTION, FILTER_LIST, REGIONAL_LIST, CUSTOM_LIST, UPDATE_LISTS, VIDEO_PLAYER, VIDEO_HINT,
         INTERFACE, THEME, DARKENING, BAR_FOCUS, BAR_LAYOUT, KEEP_SCREEN_ON, MATCH_FRAME_RATE,
-        CURSOR_POINTER, CURSOR_SPEED, CURSOR_ACCELERATION, JOYSTICK, MOUSE_RIGHT_BUTTON, SHORTCUT,
+        JUMP_BETWEEN_TARGETS, CURSOR_POINTER, CURSOR_SPEED, CURSOR_ACCELERATION, JOYSTICK, MOUSE_RIGHT_BUTTON, SHORTCUT,
         CLEAR_DATA, ENGINE_DEBUG, HISTORY_RETENTION, ASK_BEFORE_DOWNLOAD, DOWNLOAD_FOLDER, PROXY, PROXY_TYPE, PROXY_HOST, PROXY_PORT, PROXY_USERNAME, PROXY_PASSWORD, DNS, DNS_URL,
         INFO, UPDATE, AUTO_UPDATE, UPDATE_CHANNEL,
         LINK_SOURCE, LINK_SUPPORT, LINK_ICON, LINK_LICENSE, LINK_PRIVACY, NOTICE,
@@ -199,6 +199,9 @@ class SettingsNavigator(
         var theme: Config.Theme
         /** The engine can darken pages that have no dark look */
         val supportsDarkening: Boolean
+        val supportsJumpBetweenTargets: Boolean
+        /** The arrows jump between the buttons of pages */
+        var jumpBetweenTargets: Boolean
         var darkening: Boolean
         /** What has the focus when the bar opens (TV only) */
         var barFocus: Config.BarFocus
@@ -682,6 +685,7 @@ class SettingsNavigator(
             Key.DARKENING -> store.darkening = !store.darkening
             Key.KEEP_SCREEN_ON -> store.keepScreenOn = !store.keepScreenOn
             Key.MATCH_FRAME_RATE -> store.matchFrameRate = !store.matchFrameRate
+            Key.JUMP_BETWEEN_TARGETS -> store.jumpBetweenTargets = !store.jumpBetweenTargets
             Key.JOYSTICK -> store.joystickNavigation = !store.joystickNavigation
             Key.MOUSE_RIGHT_BUTTON -> store.mouseRightButtonBack = !store.mouseRightButtonBack
             Key.PROXY -> store.proxyEnabled = !store.proxyEnabled
@@ -1257,7 +1261,9 @@ class SettingsNavigator(
     private fun remoteSections(): List<Section> {
         val min = Config.CURSOR_PHYSICS_PERCENT_MIN
         val max = Config.CURSOR_PHYSICS_PERCENT_MAX
-        val cursor = listOf(
+        val cursor = listOfNotNull(
+            if (store.supportsJumpBetweenTargets) Row.Toggle(Key.JUMP_BETWEEN_TARGETS, string(R.string.settings_jump),
+                string(R.string.settings_jump_summary), store.jumpBetweenTargets) else null,
             //in the order of Config.CursorPointer
             Row.Choice(Key.CURSOR_POINTER, string(R.string.settings_cursor_pointer), string(R.string.settings_cursor_pointer_summary),
                 listOf(string(R.string.settings_auto), string(R.string.settings_cursor_pointer_mouse),

@@ -109,6 +109,8 @@ class SettingsNavigatorTest {
         override var interfaceMode = Config.InterfaceMode.AUTO
         override var theme = Config.Theme.SYSTEM
         override var supportsDarkening = true
+        override var supportsJumpBetweenTargets = true
+        override var jumpBetweenTargets = true
         override var darkening = false
         override var barFocus = Config.BarFocus.ADDRESS
         override var keepScreenOn = false
@@ -722,6 +724,18 @@ class SettingsNavigatorTest {
         assertEquals(Shortcut.entries.size, rows().count { it is Row.ShortcutKey })
         navigator.act(rows().first { it is Row.ShortcutKey })
         assertEquals("capture ${Shortcut.entries.first()}", log.last())
+    }
+
+    @Test
+    fun theArrowsJumpWhereTheEngineFindsTheButtons() {
+        val navigator = navigator(tvUi = true)
+        navigator.show(Category.REMOTE)
+        assertTrue(row<Row.Toggle>(Key.JUMP_BETWEEN_TARGETS).checked)
+        navigator.toggle(Key.JUMP_BETWEEN_TARGETS)
+        assertFalse(store.jumpBetweenTargets)
+        store.supportsJumpBetweenTargets = false
+        navigator.show(Category.REMOTE)
+        assertFalse(Key.JUMP_BETWEEN_TARGETS in keys())
     }
 
     @Test

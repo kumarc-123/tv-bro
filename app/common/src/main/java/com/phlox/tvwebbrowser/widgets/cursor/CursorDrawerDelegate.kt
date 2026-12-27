@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Point
 import android.graphics.PointF
+import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -168,7 +169,8 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
     private val isCursorDisappear: Boolean
         get() {
             val newTime = SystemClock.uptimeMillis()
-            return newTime - lastCursorUpdate >= CURSOR_DISAPPEAR_TIMEOUT
+            // on nothing after a jump: OK shows the cursor first, it must not click what the user does not see
+            return newTime - lastCursorUpdate >= CURSOR_DISAPPEAR_TIMEOUT || (jumping && target == null)
         }
 
     private fun redraw() {
@@ -205,8 +207,52 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
         onCursorChanged?.invoke()
     }
 
+    /**
+     * The button, link or field of the page the remote jumped to ([TargetNavigator]): a frame shows around it in place
+     * of the cursor, which stands on it. Null while the cursor moves freely.
+     */
+    var target: RectF? = null
+        private set
+    /** The arrows jump: the cursor itself is not drawn, also while it is on no [target] (the page was scrolled) */
+    private var jumping = false
+    val surfaceHeight: Int get() = surface.height
+
+    fun jumpTo(x: Float, y: Float, bounds: RectF) {
+        jumping = true
+        target = bounds
+        cursorPosition.set(bound(x, 0f, (surface.width - 1).toFloat()), bound(y, 0f, (surface.height - 1).toFloat()))
+        //a mouse hovers it, so what the page shows only then (the menu of a tile) is there
+        if (!dpadCenterPressed) pointer.move(cursorPosition.x, cursorPosition.y, false)
+        keepShown()
+    }
+
+    /** What was under the cursor went away: the page was scrolled or another one starts */
+    fun leaveTarget() {
+        jumping = true
+        target = null
+        redraw()
+    }
+
+    /** Another page starts: its targets are others */
+    fun onPageStarted() {
+        if (jumping) leaveTarget()
+    }
+
+    /** The key was taken though nothing moved: what shows stays for the usual time */
+    fun keepShown() {
+        lastCursorUpdate = SystemClock.uptimeMillis()
+        scheduleCursorHide()
+        redraw()
+    }
+
+    private fun stopJumping() {
+        jumping = false
+        target = null
+    }
+
     /** Shows the cursor at the point of the surface (kept inside it) */
     fun moveTo(x: Float, y: Float) {
+        stopJumping()
         cursorPosition.set(bound(x, 0f, (surface.width - 1).toFloat()), bound(y, 0f, (surface.height - 1).toFloat()))
         if (!dpadCenterPressed) {
             // a mouse hovers the new place, a finger in the air reports nothing
@@ -265,6 +311,7 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
             }
             return
         }
+        stopJumping()
         if (!wasMoving) {
             // Only a start stamps the time: sticks report many times a frame, and the
             // acceleration of a frame comes from the time since the previous one
@@ -301,6 +348,7 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
                     if (grabMode) {
                         //nop
                     } else if (isCursorDisappear) {
+                        if (target == null) jumping = false
                         lastCursorUpdate = SystemClock.uptimeMillis()
                         redraw()
                         scheduleCursorHide()
@@ -366,7 +414,14 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
 
     /** The cursor is drawn on the surface */
     val drawsCursor: Boolean
-        get() = !hidden && (grabMode || !isCursorDisappear)
+        get() = !hidden && (grabMode || (!isCursorDisappear && !jumping))
+
+    /** The frame around the [target] is drawn */
+    val drawsTarget: Boolean
+        get() = !hidden && !grabMode && target != null && !isCursorDisappear
+
+    /** The click key is held */
+    val pressed: Boolean get() = dpadCenterPressed
 
     fun dispatchDraw(canvas: Canvas) {
         if (drawsCursor) drawCursor(canvas, cursorPosition.x, cursorPosition.y)

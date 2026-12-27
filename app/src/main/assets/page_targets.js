@@ -1,0 +1,269 @@
+/*
+ * Finds what the remote goes to next when its arrows jump between the buttons, links and fields of the page
+ * (PageTargets.kt). An expression, evaluated in the top frame at each press: a function of the direction (0 left,
+ * 1 up, 2 right, 3 down), the cursor (pixels of the view) and the size of the view, which gives
+ *  {k: "to", x, y, l, t, r, b}: the point to click and the edges of the target, pixels of the view;
+ *  {k: "scroll"}: nothing near that way, the page was scrolled instead;
+ *  {k: "free"}: the cursor is in a frame of another site, whose contents can not be seen: it moves freely there;
+ *  {k: "none"}: nothing that way.
+ */
+(function (dir, viewX, viewY, viewWidth, viewHeight, repeat) {
+  'use strict';
+  var TARGETS = 'a[href],area[href],button,input:not([type=hidden]),select,textarea,summary,video,audio[controls],iframe,' +
+    '[role=button],[role=link],[role=tab],[role=menuitem],[role=menuitemradio],[role=menuitemcheckbox],[role=option],' +
+    '[role=checkbox],[role=radio],[role=switch],[role=slider],[role=textbox],[role=combobox],[contenteditable=""],' +
+    '[contenteditable=true],[onclick],[tabindex]:not([tabindex^="-"])';
+  /** The search of the screen for elements that only look clickable (cursor: pointer) stops after this */
+  var BUDGET_MS = 8;
+  var horizontal = dir === 0 || dir === 2, forward = dir >= 2;
+  var width = window.innerWidth, height = window.innerHeight;
+  var vv = window.visualViewport;
+  var zoom = viewWidth / (vv ? vv.width : width);
+  var panX = vv ? vv.offsetLeft : 0, panY = vv ? vv.offsetTop : 0;
+  var x = Math.min(Math.max(viewX / zoom + panX, 0), width - 1);
+  var y = Math.min(Math.max(viewY / zoom + panY, 0), height - 1);
+
+  function frameDocument(el) {
+    try { return el.contentDocument && el.contentDocument.body ? el.contentDocument : null; } catch (e) { return null; }
+  }
+  function parentOf(el) {
+    return el.parentElement || (el.getRootNode && el.getRootNode().host) || null;
+  }
+  /** Where the document of the element is in the top one */
+  function offsetOf(el) {
+    var left = 0, top = 0, win = el.ownerDocument.defaultView;
+    while (win && win !== window) {
+      var frame = win.frameElement;
+      if (!frame) break;
+      var r = frame.getBoundingClientRect();
+      left += r.left + frame.clientLeft; top += r.top + frame.clientTop;
+      win = frame.ownerDocument.defaultView;
+    }
+    return { left: left, top: top };
+  }
+  function rectOf(el) {
+    var r = el.getBoundingClientRect();
+    //a link broken over lines: its first line
+    if (el.tagName === 'A') {
+      var lines = el.getClientRects();
+      if (lines.length > 1 && lines[0].width > 4 && lines[0].height > 4) r = lines[0];
+    }
+    //a link without a box of its own around a picture
+    if ((r.width < 4 || r.height < 4) && el.firstElementChild) r = el.firstElementChild.getBoundingClientRect();
+    var o = offsetOf(el);
+    return { l: r.left + o.left, t: r.top + o.top, r: r.right + o.left, b: r.bottom + o.top };
+  }
+  function at(px, py) {
+    var doc = document, el = null, left = 0, top = 0;
+    for (;;) {
+      var hit = doc.elementFromPoint(px - left, py - top);
+      while (hit && hit.shadowRoot) {
+        var inner = hit.shadowRoot.elementFromPoint(px - left, py - top);
+        if (!inner || inner === hit) break;
+        hit = inner;
+      }
+      if (!hit) return el;
+      el = hit;
+      var next = el.tagName === 'IFRAME' ? frameDocument(el) : null;
+      if (!next) return el;
+      var r = el.getBoundingClientRect();
+      left += r.left + el.clientLeft; top += r.top + el.clientTop;
+      doc = next;
+    }
+  }
+  function isInside(el, ancestor) {
+    for (; el; el = parentOf(el)) if (el === ancestor) return true;
+    return false;
+  }
+  function visible(el) {
+    if (el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
+    var s = el.ownerDocument.defaultView.getComputedStyle(el);
+    return s.visibility === 'visible' && s.display !== 'none' && s.pointerEvents !== 'none' &&
+      (s.opacity !== '0' || el.tagName === 'INPUT');
+  }
+  var pinnedCache = new Map();
+  /** In a header or a bar that stays while the page scrolls; not a dialog, which takes the screen */
+  function pinned(el) {
+    var way = [], result = false;
+    for (var e = el; e; e = parentOf(e)) {
+      if (pinnedCache.has(e)) { result = pinnedCache.get(e); break; }
+      way.push(e);
+      var p = getComputedStyle(e).position;
+      if (p === 'fixed' || p === 'sticky') {
+        var r = e.getBoundingClientRect();
+        result = r.height < height * 0.4 || (r.width < width * 0.4 && p === 'fixed');
+        break;
+      }
+    }
+    way.forEach(function (e) { pinnedCache.set(e, result); });
+    return result;
+  }
+  /** The nearest thing around the element that scrolls that way */
+  function scrollerOf(el) {
+    var root = document.scrollingElement || document.documentElement;
+    for (var e = el; e; e = parentOf(e)) {
+      if (e === root || e === document.body || e === document.documentElement) break;
+      var room = horizontal ? e.scrollWidth - e.clientWidth : e.scrollHeight - e.clientHeight;
+      if (room < 8) continue;
+      var s = getComputedStyle(e), flow = horizontal ? s.overflowX : s.overflowY;
+      if (flow !== 'auto' && flow !== 'scroll') continue;
+      var now = Math.abs(horizontal ? e.scrollLeft : e.scrollTop);
+      if (forward ? now < room - 2 : now > 2) return e;
+    }
+    if (horizontal) return null;
+    var pageRoom = root.scrollHeight - height;
+    if (getComputedStyle(document.documentElement).overflowY === 'hidden' ||
+        getComputedStyle(document.body).overflowY === 'hidden') return null;
+    return (forward ? root.scrollTop < pageRoom - 2 : root.scrollTop > 2) ? root : null;
+  }
+
+  // What the page has near the screen: one screen before and after it, so the next target can be scrolled to
+  var found = [], known = new Set();
+  function add(el) {
+    if (known.has(el)) return;
+    var r = rectOf(el);
+    if (r.r - r.l < 5 || r.b - r.t < 5) return;
+    if (r.b < -height || r.t > 2 * height || r.r < -width || r.l > 2 * width) return;
+    known.add(el);
+    if (visible(el)) found.push({ el: el, r: r });
+  }
+  var roots = new Set();
+  function collect(root) {
+    if (roots.has(root)) return;
+    roots.add(root);
+    root.querySelectorAll(TARGETS).forEach(function (el) {
+      var doc = el.tagName === 'IFRAME' ? frameDocument(el) : null;
+      if (doc) collect(doc); else add(el);
+    });
+  }
+  collect(document);
+  // Pages also make buttons of plain elements; what tells them is the hand of the mouse over them. They are looked
+  // for at the points of a grid over the screen, as are the shadow trees: walking all the elements of a big page
+  // takes too long on a TV. From the middle of the way outwards, while there is time
+  var deadline = performance.now() + BUDGET_MS, seen = new Set(), points = [];
+  for (var gx = 12; gx < width; gx += 40) for (var gy = 12; gy < height; gy += 32) {
+    var ahead = horizontal ? (gx - x) * (forward ? 1 : -1) : (gy - y) * (forward ? 1 : -1);
+    if (ahead < -40) continue;
+    points.push({ x: gx, y: gy, d: Math.max(0, ahead) + 2 * Math.abs(horizontal ? gy - y : gx - x) });
+  }
+  points.sort(function (a, b) { return a.d - b.d; });
+  for (var i = 0; i < points.length && performance.now() < deadline; i++) {
+    var p = at(points[i].x, points[i].y);
+    if (!p || seen.has(p)) continue;
+    var hand = null;
+    for (var e = p; e && !seen.has(e); e = parentOf(e)) {
+      seen.add(e);
+      if (e.getRootNode && e.getRootNode() instanceof ShadowRoot) collect(e.getRootNode());
+      if (known.has(e)) { hand = null; break; }
+      if (getComputedStyle(e).cursor === 'pointer') hand = e;
+    }
+    if (hand) add(hand);
+  }
+  // One of two that are the same to the eye (a button in a link of its size): the outer
+  found = found.filter(function (c) {
+    var area = (c.r.r - c.r.l) * (c.r.b - c.r.t);
+    for (var e = parentOf(c.el); e; e = parentOf(e)) {
+      if (!known.has(e)) continue;
+      var o = rectOf(e);
+      if (area > 0.7 * (o.r - o.l) * (o.b - o.t)) return false;
+    }
+    return true;
+  });
+
+  // Where the remote is: the smallest target under the cursor
+  var under = at(x, y), from = null, fromArea = Infinity;
+  if (under && under.tagName === 'IFRAME' && !frameDocument(under)) {
+    var fr = rectOf(under);
+    //a small frame is a button (a share or a captcha box), a player is not
+    if (fr.r - fr.l > 160 && fr.b - fr.t > 100) return { k: 'free' };
+  }
+  found.forEach(function (c) {
+    if (x < c.r.l - 1 || x > c.r.r + 1 || y < c.r.t - 1 || y > c.r.b + 1) return;
+    var size = (c.r.r - c.r.l) * (c.r.b - c.r.t);
+    if (size < fromArea && isInside(under, c.el)) { from = c; fromArea = size; }
+  });
+  var f = from ? from.r : { l: x, t: y, r: x, b: y };
+  //the picture and the title of one thing (links to the same page, next to each other) are one stop on the way up and down
+  if (!horizontal && from && from.el.href) found.forEach(function (c) {
+    var r = c.r;
+    if (c === from || c.el.href !== from.el.href || r.r < f.l || r.l > f.r || r.b < f.t - 40 || r.t > f.b + 40) return;
+    f = { l: Math.min(f.l, r.l), t: Math.min(f.t, r.t), r: Math.max(f.r, r.r), b: Math.max(f.b, r.b) };
+  });
+  var fromPinned = !!under && pinned(under);
+  var scroller = scrollerOf(under);
+  var pageScrolls = !horizontal && !!scroller;
+
+  // How far each one is that way: along it, and three times what it is aside
+  var next = [];
+  found.forEach(function (c) {
+    if (c === from || isInside(from && from.el, c.el)) return;
+    var r = c.r, along, aside, size, middle;
+    if (horizontal) {
+      along = forward ? r.l - f.r : f.l - r.r;
+      size = Math.min(r.r - r.l, f.r - f.l);
+      aside = Math.max(0, r.t - f.b, f.t - r.b);
+      middle = Math.abs((r.t + r.b) - (f.t + f.b)) / 2;
+      if (forward ? r.r <= f.r + 1 : r.l >= f.l - 1) return;
+    } else {
+      along = forward ? r.t - f.b : f.t - r.b;
+      size = Math.min(r.b - r.t, f.b - f.t);
+      aside = Math.max(0, r.l - f.r, f.l - r.r);
+      middle = Math.abs((r.l + r.r) - (f.l + f.r)) / 2;
+      if (forward ? r.b <= f.b + 1 : r.t >= f.t - 1) return;
+    }
+    if (along < -size / 2 - 1) return;
+    along = Math.max(0, along);
+    //left and right stay in the row
+    if (horizontal && (aside > Math.min(along, 60) + 4 || pinned(c.el) !== fromPinned)) return;
+    next.push({ el: c.el, r: r, score: along + 3 * aside + middle * 0.5 });
+  });
+  next.sort(function (a, b) { return a.score - b.score; });
+
+  function onScreen(r) { return r.r > 4 && r.l < width - 4 && r.b > 4 && r.t < height - 4; }
+  function clip(r) {
+    return { l: Math.max(r.l, 0), t: Math.max(r.t, 0), r: Math.min(r.r, width), b: Math.min(r.b, height) };
+  }
+  /** A point of the target that a click reaches: something may lie over its middle */
+  function pointOf(el, r) {
+    var spots = [[0.5, 0.5], [0.5, 0.25], [0.25, 0.5], [0.75, 0.5], [0.5, 0.75], [0.1, 0.5]];
+    for (var i = 0; i < spots.length; i++) {
+      var px = r.l + (r.r - r.l) * spots[i][0], py = r.t + (r.b - r.t) * spots[i][1];
+      var hit = at(px, py);
+      if (hit && (isInside(hit, el) || el.tagName === 'INPUT' && hit.tagName === 'LABEL')) return { x: px, y: py };
+    }
+    return null;
+  }
+  function result(point, r) {
+    function vx(v) { return Math.round((v - panX) * zoom); }
+    function vy(v) { return Math.round((v - panY) * zoom); }
+    return { k: 'to', x: vx(point.x), y: vy(point.y), l: vx(r.l), t: vy(r.t), r: vx(r.r), b: vy(r.b) };
+  }
+
+  for (var n = 0, tried = 0; n < next.length && tried < 24; n++) {
+    var c = next[n], r = c.r;
+    //the header is there at each scroll: the page goes first
+    if (pageScrolls && !fromPinned && pinned(c.el)) continue;
+    tried++;
+    //too far to jump: the user would miss what is between
+    if (!horizontal && (forward ? r.t - f.b : f.t - r.b) > height * 0.75 && scroller) break;
+    var margin = horizontal ? 0 : height * 0.12, tall = r.b - r.t > height * 0.6;
+    var cut = horizontal ? r.l < 0 || r.r > width : forward ? r.b > height - margin : r.t < margin;
+    if (cut && !pinned(c.el) && !(tall && onScreen(r) && Math.min(r.b, height) - Math.max(r.t, 0) > height * 0.4)) {
+      if (!onScreen(r) && !scroller && !horizontal) continue;
+      c.el.scrollIntoView({ block: horizontal ? 'nearest' : 'center', inline: horizontal ? 'center' : 'nearest', behavior: 'instant' });
+      r = rectOf(c.el);
+    }
+    if (!onScreen(r)) continue;
+    r = clip(r);
+    if (r.r - r.l < 4 || r.b - r.t < 4) continue;
+    var point = pointOf(c.el, r);
+    if (point) return result(point, r);
+  }
+  if (scroller) {
+    var by = horizontal ? scroller.clientWidth * 0.6 : Math.min(height, scroller.clientHeight || height) * 0.6;
+    if (!forward) by = -by;
+    scroller.scrollBy({ left: horizontal ? by : 0, top: horizontal ? 0 : by, behavior: repeat ? 'instant' : 'smooth' });
+    return { k: 'scroll' };
+  }
+  return { k: 'none' };
+})

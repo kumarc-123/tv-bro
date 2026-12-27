@@ -27,8 +27,15 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
+      # the same signature for each build, so a new one installs over the one before
+      - uses: actions/cache@v5
+        with:
+          path: ~/.android/debug.keystore
+          key: debug-keystore
+
+      # not debuggable: Android runs it at full speed
       - name: Build the APK
-        run: ./gradlew assembleGenericGeckoExcludedDebug
+        run: ./gradlew assembleGenericGeckoExcludedDebug -PdebugNotDebuggable
 
       - uses: actions/upload-artifact@v7
         with:

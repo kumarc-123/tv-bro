@@ -18,6 +18,8 @@ import com.phlox.tvwebbrowser.net.ProxySettings
 enum class EngineSpecificSetting {
     /** Darkening of pages that have no dark theme while the dark UI mode is on */
     ALGORITHMIC_DARKENING,
+    /** The arrows of the remote jump between the buttons of pages ([com.phlox.tvwebbrowser.Config.jumpBetweenTargets]) */
+    JUMP_BETWEEN_TARGETS,
     /** The engine's own blocking of trackers ([Config.trackingProtection]) */
     TRACKING_PROTECTION,
     /** Going through a proxy ([WebEngineProviderCallback.applyProxy]) */
