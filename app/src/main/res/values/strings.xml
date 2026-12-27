@@ -863,6 +863,8 @@
     <!-- the home screen of the TV interface; its name is a working one -->
     <string name="home_brand" translatable="false">Nodi</string>
     <string name="home_search">Search or type an address</string>
+    <!-- a site, as example.com, while its page is on its way -->
+    <string name="home_opening">Opening %1$s</string>
     <string name="home_add_site">Add a site</string>
     <string name="home_last_page">Last page</string>
     <string name="home_no_videos">Videos you don\'t finish show up here, so you can carry on later.</string>

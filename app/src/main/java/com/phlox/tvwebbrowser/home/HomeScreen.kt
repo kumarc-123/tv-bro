@@ -67,6 +67,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Date
 
+/** Gives the icon of the site of a page, null if it has none */
+typealias LogoLoader = suspend (url: String) -> ImageBitmap?
+
 /** What the user does on the home screen */
 interface HomeActions {
     fun search()
@@ -105,8 +108,13 @@ private class ItemColors(val plate: Color, val ink: Color, val focused: Boolean)
  */
 @Composable
 fun HomeScreen(
-    state: HomeState, actions: HomeActions, focusRequest: HomeFocusRequest?, onFocused: (HomeFocus) -> Unit
+    state: HomeState, actions: HomeActions, focusRequest: HomeFocusRequest?, loadLogo: LogoLoader,
+    onFocused: (HomeFocus) -> Unit
 ) {
+    if (state.opening != null) {
+        Opening(state.opening)
+        return
+    }
     val requesters = remember { HomeFocus.entries.associateWith { FocusRequester() } }
     LaunchedEffect(focusRequest) {
         val item = focusRequest?.item ?: return@LaunchedEffect
@@ -126,7 +134,7 @@ fun HomeScreen(
             Spacer(Modifier.height(26.dp))
             Videos(state.videos, actions, focusable)
         }
-        Keypad(state, actions, focusable, Modifier.weight(452f).fillMaxHeight())
+        Keypad(state, actions, loadLogo, focusable, Modifier.weight(452f).fillMaxHeight())
     }
 }
 
@@ -140,6 +148,14 @@ internal fun canFocus(item: HomeFocus, state: HomeState): Boolean = when (item) 
 
 internal fun firstFocus(state: HomeState): HomeFocus =
     if (canFocus(HomeFocus.KEY_1, state)) HomeFocus.KEY_1 else HomeFocus.SEARCH
+
+/** A page is on its way: the screen waits for it with its name, so it is clear what happens */
+@Composable
+private fun Opening(site: String) {
+    Box(Modifier.fillMaxSize().background(HomeColors.Ground), Alignment.Center) {
+        Label(stringResource(R.string.home_opening, site), HomeType.Title, HomeColors.Muted)
+    }
+}
 
 @Composable
 private fun Header() {
@@ -197,7 +213,7 @@ private fun ColumnScope.Videos(videos: List<HomeVideo>, actions: HomeActions, fo
         Column {
             Box(Modifier.weight(1f, fill = false).aspectRatio(16f / 9f, matchHeightConstraintsFirst = false)
                 .clip(RoundedCornerShape(12.dp))) {
-                Picture(first, HomeType.Digit)
+                Picture(first, HomeType.Brand)
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(6.dp).background(HomeColors.Ink)) {
                     //on the marigold plate it would be lost
                     Box(Modifier.fillMaxWidth(first.video.progress).fillMaxHeight()
@@ -270,18 +286,20 @@ private suspend fun load(file: File): ImageBitmap? = withContext(Dispatchers.IO)
 }
 
 @Composable
-private fun Keypad(state: HomeState, actions: HomeActions, focusable: (HomeFocus) -> Modifier, modifier: Modifier) {
+private fun Keypad(
+    state: HomeState, actions: HomeActions, loadLogo: LogoLoader, focusable: (HomeFocus) -> Modifier, modifier: Modifier
+) {
     Column(modifier.background(HomeColors.Panel, RoundedCornerShape(28.dp)).padding(10.dp), Arrangement.spacedBy(6.dp)) {
         for (row in 0..2) {
             KeyRow {
-                for (digit in row * 3 + 1..row * 3 + 3) SiteKey(digit, state, actions, focusable)
+                for (digit in row * 3 + 1..row * 3 + 3) SiteKey(digit, state, actions, loadLogo, focusable)
             }
         }
         KeyRow {
             ActionKey(R.drawable.ic_favorites, stringResource(R.string.bookmarks), focusable(HomeFocus.BOOKMARKS), actions::bookmarks)
             val lastPage = state.lastPage
             if (lastPage != null) {
-                NumberKey(0, stringResource(R.string.home_last_page), focusable(HomeFocus.KEY_0)) { actions.open(lastPage) }
+                PageKey(0, stringResource(R.string.home_last_page), lastPage, loadLogo, focusable(HomeFocus.KEY_0)) { actions.open(lastPage) }
             } else {
                 EmptyKey(0, stringResource(R.string.home_last_page))
             }
@@ -298,33 +316,53 @@ private fun ColumnScope.KeyRow(keys: @Composable RowScope.() -> Unit) {
 private val KeyShape = RoundedCornerShape(19.dp)
 
 @Composable
-private fun RowScope.SiteKey(digit: Int, state: HomeState, actions: HomeActions, focusable: (HomeFocus) -> Modifier) {
+private fun RowScope.SiteKey(
+    digit: Int, state: HomeState, actions: HomeActions, loadLogo: LogoLoader, focusable: (HomeFocus) -> Modifier
+) {
     val site = state.sites.getOrNull(digit - 1)
     val modifier = focusable(HomeFocus.ofDigit(digit))
     when {
-        site != null -> NumberKey(digit, site.name, modifier,
+        site != null -> PageKey(digit, site.name, site.url, loadLogo, modifier,
             onLongClick = if (state.canEditSites) ({ actions.editSite(site) }) else null) { actions.open(site.url) }
         digit == state.addSiteDigit -> Item(modifier.weight(1f).fillMaxHeight(), KeyShape, HomeColors.Panel, HomeColors.Muted,
             outline = HomeColors.Raised, onClick = actions::addSite) { colors ->
-            KeyFace(digit, stringResource(R.string.home_add_site), colors.ink)
+            KeyFace(digit, stringResource(R.string.home_add_site), colors.ink) { Icon(R.drawable.ic_add, colors.ink, 36) }
         }
         else -> EmptyKey(digit, "")
     }
 }
 
+/** A key that opens a page: the logo and the name of its site, and small the number that opens it */
 @Composable
-private fun RowScope.NumberKey(
-    digit: Int, label: String, modifier: Modifier, onLongClick: (() -> Unit)? = null, onClick: () -> Unit
+private fun RowScope.PageKey(
+    digit: Int, label: String, url: String, loadLogo: LogoLoader, modifier: Modifier,
+    onLongClick: (() -> Unit)? = null, onClick: () -> Unit
 ) {
     Item(modifier.weight(1f).fillMaxHeight(), KeyShape, HomeColors.Raised, HomeColors.Text, onLongClick = onLongClick,
-        onLongClickLabel = stringResource(R.string.edit), onClick = onClick) { colors -> KeyFace(digit, label, colors.ink) }
+        onLongClickLabel = stringResource(R.string.edit), onClick = onClick) { colors ->
+        KeyFace(digit, label, colors.ink) { Logo(url, label, loadLogo) }
+    }
 }
 
 /** A key with nothing on it: no focus */
 @Composable
 private fun RowScope.EmptyKey(digit: Int, label: String) {
     Box(Modifier.weight(1f).fillMaxHeight().border(2.dp, HomeColors.Raised, KeyShape)) {
-        KeyFace(digit, label, HomeColors.Muted.copy(alpha = 0.6f))
+        KeyFace(digit, label, HomeColors.Muted.copy(alpha = 0.6f)) {}
+    }
+}
+
+/** The icon of the site on a light plate (many are drawn for one), the first letter of its name while there is none */
+@Composable
+private fun Logo(url: String, name: String, loadLogo: LogoLoader) {
+    val logo by produceState<ImageBitmap?>(null, url) { value = loadLogo(url) }
+    Box(Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(HomeColors.Text), Alignment.Center) {
+        val bitmap = logo
+        if (bitmap != null) {
+            Image(bitmap, contentDescription = null, Modifier.size(34.dp), contentScale = ContentScale.Fit)
+        } else {
+            Label(name.take(1).uppercase(), HomeType.Title, HomeColors.Panel)
+        }
     }
 }
 
@@ -339,10 +377,13 @@ private fun RowScope.ActionKey(@DrawableRes icon: Int, label: String, modifier: 
 }
 
 @Composable
-private fun KeyFace(digit: Int, label: String, ink: Color) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 13.dp, vertical = 11.dp), Arrangement.SpaceBetween) {
-        Label(digit.toString(), HomeType.Digit, ink)
-        Label(label, HomeType.Label, ink)
+private fun KeyFace(digit: Int, label: String, ink: Color, picture: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+            picture()
+            Label(digit.toString(), HomeType.Digit, ink)
+        }
+        Label(label, HomeType.Site, ink)
     }
 }
 
@@ -397,5 +438,6 @@ internal object HomeType {
     val Body = TextStyle(fontFamily = HomeFonts.Text, fontSize = 19.sp, lineHeight = 22.sp)
     val Label = TextStyle(fontFamily = HomeFonts.Text, fontWeight = FontWeight.Medium, fontSize = 18.sp, lineHeight = 20.sp)
     val Caption = TextStyle(fontFamily = HomeFonts.Text, fontSize = 16.sp, lineHeight = 20.sp)
-    val Digit = TextStyle(fontFamily = HomeFonts.Narrow, fontWeight = FontWeight.Medium, fontSize = 52.sp, lineHeight = 50.sp)
+    val Site = TextStyle(fontFamily = HomeFonts.Text, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 24.sp)
+    val Digit = TextStyle(fontFamily = HomeFonts.Text, fontWeight = FontWeight.Medium, fontSize = 18.sp, lineHeight = 20.sp)
 }

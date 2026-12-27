@@ -5,11 +5,13 @@ import android.view.ViewGroup
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.view.isVisible
 import com.phlox.tvwebbrowser.Config
 import com.phlox.tvwebbrowser.browser.HomePageLinks
 import com.phlox.tvwebbrowser.data.HistoryRepository
+import com.phlox.tvwebbrowser.singleton.FaviconsPool
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -59,7 +61,8 @@ class TvHome(
         if (isShown) return
         if (!contentSet) {
             contentSet = true
-            view.setContent { HomeScreen(state, actions, focusRequest) { focused = it } }
+            view.setContent { HomeScreen(state, actions, focusRequest,
+                loadLogo = { FaviconsPool.get(it)?.asImageBitmap() }) { focused = it } }
         }
         view.isVisible = true
         scope.launch {
@@ -70,6 +73,15 @@ class TvHome(
                 lastPage = history.lastPages(1).firstOrNull()?.url
             )
         }
+    }
+
+    /** The page [url] was asked for in place of the screen and has not started; null: the screen is what is shown */
+    fun setOpening(url: String?) {
+        val opening = url?.let { SiteNames.hostOf(it) ?: it }
+        if (opening == state.opening) return
+        state = state.copy(opening = opening)
+        //the page did not come (it became a download, opened in an app): the items are there again
+        if (opening == null && isShown && view.hasFocus()) focus()
     }
 
     fun hide() {
@@ -91,7 +103,7 @@ class TvHome(
 
     /** The number keys, while the remote is on the screen; @return true if the key is one of them */
     fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (!isShown || !view.hasFocus() || !event.hasNoModifiers()) return false
+        if (!isShown || state.opening != null || !view.hasFocus() || !event.hasNoModifiers()) return false
         val digit = when (event.keyCode) {
             in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> event.keyCode - KeyEvent.KEYCODE_0
             in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> event.keyCode - KeyEvent.KEYCODE_NUMPAD_0

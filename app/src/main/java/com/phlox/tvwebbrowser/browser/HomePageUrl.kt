@@ -9,6 +9,13 @@ import com.phlox.tvwebbrowser.Config
 object HomePageUrl {
     const val BLANK_PAGE_URL = "about:blank"
 
+    /**
+     * The interface shows a home screen of its own over the built-in page (the TV one, `home.HomeScreen`): the page is
+     * then only a ground of the color of that screen, so nothing of it is seen in between when the next one paints
+     */
+    @Volatile
+    var hasNativeScreen = false
+
     fun resolve(url: String, config: Config): String {
         if (url != Config.HOME_URL_ALIAS) return url
         return when (config.homePageMode) {

@@ -1197,7 +1197,10 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
         override fun voiceSearch() = onAction(BrowserAction.VOICE_SEARCH)
 
         //the screen stays until the page starts: what is under it is the page of the home screen of the web
-        override fun open(url: String) = host.navigate(url)
+        override fun open(url: String) {
+            host.navigate(url)
+            updateHome()
+        }
 
         override fun carryOn(video: WatchedVideo) {
             watchRecorder.carryOn(video)
@@ -1240,6 +1243,8 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
         val previewsAnotherTab = barOpen && !menuOverlayClosing &&
                 tabByTitleIndex(vb.vTabs.current) != controller.currentTab.value
         val show = isAtHome() && !previewsAnotherTab
+        val url = controller.currentTab.value?.url
+        home.setOpening(url?.takeIf { show && !HomePageUrl.isBuiltIn(it, AppContext.provideConfig()) })
         if (show == home.isShown) return
         val hadFocus = vb.vHome.hasFocus()
         if (show) {

@@ -25,7 +25,9 @@ data class HomeState(
     val canEditSites: Boolean = false,
     val videos: List<HomeVideo> = emptyList(),
     val lastPage: String? = null,
-    val voiceSearch: Boolean = false
+    val voiceSearch: Boolean = false,
+    /** The site of the page that takes the place of the screen as soon as it starts */
+    val opening: String? = null
 ) {
     /** What a number key of the remote does */
     sealed interface Key {

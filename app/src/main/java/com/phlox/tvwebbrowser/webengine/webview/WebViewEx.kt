@@ -51,6 +51,7 @@ import androidx.core.net.toUri
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.phlox.tvwebbrowser.browser.HomePageUrl
 import com.phlox.tvwebbrowser.AppContext
 import com.phlox.tvwebbrowser.net.AppProxy
 import com.phlox.tvwebbrowser.Config
@@ -457,6 +458,7 @@ open class WebViewEx(context: Context, val callback: Callback, val jsInterface: 
                         if (relativePath.isEmpty() || relativePath == "/") {
                             relativePath = "index.html"
                         }
+                        if (HomePageUrl.hasNativeScreen && relativePath == "index.html") return HomePageHelper.ground()
                         val assetsPath = "pages/home/$relativePath"
                         val response = HomePageHelper.getWebResourceResponseFromAssets(view.context, assetsPath)
                         if (response != null) {

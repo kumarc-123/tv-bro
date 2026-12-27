@@ -10,6 +10,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.ComposeView
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -49,8 +51,17 @@ class HomeScreenTest {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         view = ComposeView(activity)
         activity.setContentView(view)
-        view.setContent { HomeScreen(state, actions, request) { focused = it } }
+        view.setContent { HomeScreen(state, actions, request, loadLogo = ::logo) { focused = it } }
         idle()
+    }
+
+    private suspend fun logo(url: String): ImageBitmap? {
+        val colors = listOf(Color.RED, Color.rgb(30, 90, 200), Color.rgb(20, 150, 90))
+        val number = Regex("site(\\d)").find(url)?.groupValues?.get(1)?.toInt() ?: return null
+        if (number % 4 == 0) return null
+        return Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).also {
+            Canvas(it).drawCircle(32f, 32f, 32f, Paint().apply { color = colors[number % 3] })
+        }.asImageBitmap()
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -139,6 +150,14 @@ class HomeScreenTest {
         assertEquals(HomeFocus.KEY_1, focused)
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("add"), log)
+    }
+
+    @Test
+    fun aPageOnItsWayIsNamed() {
+        show(full().copy(opening = "kino.example"))
+        save("opening")
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(emptyList<String>(), log)
     }
 
     @Test

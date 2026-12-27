@@ -36,6 +36,8 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
+import com.phlox.tvwebbrowser.webengine.mediaPlayback
+import com.phlox.tvwebbrowser.singleton.shortcuts.KeyBinding
 import com.phlox.tvwebbrowser.AppContext
 import com.phlox.tvwebbrowser.Config
 import com.phlox.tvwebbrowser.R
@@ -50,6 +52,7 @@ import com.phlox.tvwebbrowser.profile.kidsTitle
 import com.phlox.tvwebbrowser.profile.ProfileLock
 import com.phlox.tvwebbrowser.profile.ProfilePolicy
 import com.phlox.tvwebbrowser.utils.ActivityResults
+import com.phlox.tvwebbrowser.browser.HomePageUrl
 import com.phlox.tvwebbrowser.browser.sitefilter.AppSiteFilter
 import com.phlox.tvwebbrowser.browser.ActionOrigin
 import com.phlox.tvwebbrowser.browser.BackgroundTabs
@@ -194,6 +197,7 @@ class MainActivity : AppCompatActivity(), BrowserShell.Host {
 
         //the kids profile is of the TV interface only
         uiMode = UiModeSelector.select(this, config.interfaceMode)
+        HomePageUrl.hasNativeScreen = uiMode == UiMode.TV
         if (!coldStartHandled) {
             coldStartHandled = true
             //the device was switched off, or the system ended the process (asking who is watching is in onResume)
@@ -250,7 +254,8 @@ class MainActivity : AppCompatActivity(), BrowserShell.Host {
             controller.homePageLinks.links.collect {
                 Log.i(TAG, "homePageLinks updated")
                 val currentUrl = controller.currentTab.value?.url ?: return@collect
-                if (Config.HOME_PAGE_URL == currentUrl) {
+                //the home screen of the TV interface follows the links itself
+                if (Config.HOME_PAGE_URL == currentUrl && !HomePageUrl.hasNativeScreen) {
                     controller.currentTab.value?.webEngine?.reload()
                 }
             }
@@ -1069,6 +1074,7 @@ class MainActivity : AppCompatActivity(), BrowserShell.Host {
                     //where the window gives Back to its callbacks, fullscreenOverlayBack does the same
                     return true
                 }
+                if (dispatchMediaKey(event)) return true
                 if (!keyCodeBackNavigation && shell.dispatchKeyEvent(event)) {
                     return true
                 }
@@ -1095,6 +1101,26 @@ class MainActivity : AppCompatActivity(), BrowserShell.Host {
                 return localCallback.dispatchTouchEvent(event)
             }
         }
+    }
+
+    /**
+     * The keys of remotes with a Play and a Pause key of their own or with skip keys. They have no shortcuts (those have
+     * the key for both and the rewind keys), unless the user gave them one.
+     */
+    private fun dispatchMediaKey(event: KeyEvent): Boolean {
+        val command = MediaKeys.commandOf(event.keyCode) ?: return false
+        if (ShortcutMgr.getInstance(this).shortcutOf(KeyBinding(event.keyCode)) != null) return false
+        if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0) return true
+        if (shell.onMediaCommand(command) || PictureInPicturePlayback.mediaCommand(command)) return true
+        val media = controller.currentTab.value?.takeIf { it.isWebEngineCreated }?.webEngine?.mediaPlayback ?: return true
+        when (command) {
+            MediaCommand.PLAY -> media.resumePlayback()
+            MediaCommand.PAUSE -> media.pausePlayback()
+            MediaCommand.REWIND -> media.seekBy(-MediaKeys.SKIP_SECONDS)
+            MediaCommand.FAST_FORWARD -> media.seekBy(MediaKeys.SKIP_SECONDS)
+            else -> {}
+        }
+        return true
     }
 
     /**

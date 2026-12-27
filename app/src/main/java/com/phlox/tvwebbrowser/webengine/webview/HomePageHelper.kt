@@ -36,6 +36,10 @@ object HomePageHelper {
         return null
     }
 
+    /** The page under the home screen of the TV interface (its `HomeColors.Ground`), see `HomePageUrl.hasNativeScreen` */
+    fun ground() = WebResourceResponse("text/html", "UTF-8",
+        "<!DOCTYPE html><title>Nodi</title><body style=\"background:#0F2E2A\"></body>".byteInputStream())
+
     fun getWebResourceResponseFromAssets(context: Context, path: String): WebResourceResponse? {
         return try {
             val inputStream = context.assets.open(path)
