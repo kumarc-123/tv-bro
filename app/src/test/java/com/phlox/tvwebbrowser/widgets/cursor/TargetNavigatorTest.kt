@@ -47,7 +47,7 @@ class TargetNavigatorTest {
 
     private fun up(key: Int) = layout.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
 
-    private fun wait(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    private fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
     @Test
     fun anArrowGoesToTheButtonWithAFrameInPlaceOfTheCursor() {
@@ -70,7 +70,7 @@ class TargetNavigatorTest {
         answers[1](button)
         down(KeyEvent.KEYCODE_DPAD_DOWN, repeat = 1)
         assertEquals(2, asked.size)
-        wait(TargetNavigator.REPEAT_MS)
+        pass(TargetNavigator.REPEAT_MS)
         down(KeyEvent.KEYCODE_DPAD_DOWN, repeat = 2)
         assertEquals(3, asked.size)
     }
@@ -79,14 +79,14 @@ class TargetNavigatorTest {
     fun overAFrameOfAnotherSiteAHeldKeyMovesTheCursorUntilItIsLetGo() {
         down(KeyEvent.KEYCODE_DPAD_RIGHT)
         answers[0](Jump.Free)
-        wait(320)
+        pass(320)
         val x = cursor.cursorPosition.x
         assertTrue(x > 100f)
         assertTrue(cursor.drawsCursor)
         up(KeyEvent.KEYCODE_DPAD_RIGHT)
-        wait(100)
+        pass(100)
         val stopped = cursor.cursorPosition.x
-        wait(200)
+        pass(200)
         assertEquals(stopped, cursor.cursorPosition.x, 0f)
         //the next press asks again
         down(KeyEvent.KEYCODE_DPAD_RIGHT)
@@ -97,7 +97,7 @@ class TargetNavigatorTest {
     fun aShortPressThereMovesItByAStepAlsoWhenThePageDoesNotAnswer() {
         down(KeyEvent.KEYCODE_DPAD_DOWN)
         up(KeyEvent.KEYCODE_DPAD_DOWN)
-        wait(TargetNavigator.TIMEOUT_MS)
+        pass(TargetNavigator.TIMEOUT_MS)
         val y = cursor.cursorPosition.y
         assertTrue(y > 200f)
         //a late answer is not taken
@@ -121,7 +121,7 @@ class TargetNavigatorTest {
     fun withoutAFinderTheArrowsMoveTheCursor() {
         layout.targetFinder = null
         down(KeyEvent.KEYCODE_DPAD_RIGHT)
-        wait(320)
+        pass(320)
         assertTrue(cursor.cursorPosition.x > 100f)
         assertNull(cursor.jumpTarget)
     }
