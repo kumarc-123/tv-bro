@@ -54,6 +54,17 @@ class CursorLayout @JvmOverloads constructor(context: Context, attrs: AttributeS
     private var targetNavigator: TargetNavigator? = null
     private var targetView: TargetView? = null
 
+    /** Another page starts */
+    fun onPageStarted() {
+        targetNavigator?.reset()
+        cursorDrawerDelegate.onPageStarted()
+    }
+
+    /** The page moved under the cursor */
+    fun onPageScrolled() {
+        targetNavigator?.onScrolled()
+    }
+
     init {
         init()
     }

@@ -272,7 +272,7 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
         NotificationView.show(vb.rlRoot, R.drawable.ic_close, activity.getString(R.string.tab_closed, name))
     }
 
-    /** The focused tab of the strip that the "Tab options" hint is under (Down opens its menu) */
+    /** The focused tab of the strip that the hint about its keys is under (Down goes to its page) */
     private var tabOptionsHintAnchor: View? = null
 
     private val tabOptionsHintFocusListener = ViewTreeObserver.OnGlobalFocusChangeListener { _, newFocus ->
@@ -838,7 +838,10 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
          * Videos panel to pick it among the streams it may be ([PlayerChoice.down])
          */
         override fun onUpDown(down: Boolean): Boolean = down && downInVideoMode()
-    }).apply { upHint = activity.getString(R.string.video_osd_cursor) }
+    }).apply {
+        upHint = activity.getString(R.string.video_osd_cursor)
+        pageHint = activity.getString(R.string.video_osd_page)
+    }
 
     /**
      * Which player shows a video the page puts in fullscreen: the rules give it to the built-in player by themselves
@@ -931,7 +934,11 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
                 vb.vDownloadsScreen, vb.vHistoryScreen, vb.vSendScreen, vb.vSettingsScreen, vb.vPlayerScreen, vb.vVideoChoice,
                 vb.vCursorMenu, vb.progressBarGeneric).any { it.isVisible }
 
-    private fun updatePageCovered() = pageVideoHint.setBlocked(isPageCovered())
+    private fun updatePageCovered() {
+        pageVideoHint.setBlocked(isPageCovered())
+        //a page in fullscreen is over the bar and the panels
+        videoMode.covered = !fullscreen && (home.isShown || isPageUnderOverlay())
+    }
 
     /** Overlays come and go with a redraw */
     private val pageCoveredDrawListener = ViewTreeObserver.OnPreDrawListener {
@@ -1006,7 +1013,7 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
         if (home.dispatchKeyEvent(event)) return true
         if (vb.vPlayerScreen.dispatchPlayerKey(event)) return true
         //the Menu key (where it reaches the app) does what Down does in the video mode
-        if (event.keyCode == KeyEvent.KEYCODE_MENU && videoMode.isActive && playerChoice.down != PlayerChoice.Down.CURSOR) {
+        if (event.keyCode == KeyEvent.KEYCODE_MENU && fullscreen && videoMode.isActive && playerChoice.down != PlayerChoice.Down.CURSOR) {
             if (event.action == KeyEvent.ACTION_UP) downInVideoMode()
             return true
         }
@@ -1234,7 +1241,7 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
     private fun isAtHome(): Boolean {
         val tab = controller.currentTab.value?.takeIf { controller.loaded } ?: return false
         val config = AppContext.provideConfig()
-        return HomePageUrl.isBuiltIn(tab.url, config) || HomePageUrl.isBuiltIn(tab.pageUrl, config)
+        return HomePageUrl.isBuiltIn(tab.url, config) || HomePageUrl.isBuiltIn(tab.pageUrl, config) || tab.firstPaintPending
     }
 
     /** Shows or hides the home screen as the address of the current tab and the tab the open bar previews tell */

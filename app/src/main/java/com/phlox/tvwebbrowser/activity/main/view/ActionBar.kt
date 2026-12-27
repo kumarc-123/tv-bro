@@ -106,6 +106,9 @@ class ActionBar @JvmOverloads constructor(
             KeyEvent.KEYCODE_DPAD_CENTER -> if (chosen != null) {
                 if (keyEvent.action == KeyEvent.ACTION_UP) openSuggestion(chosen)
                 return@OnKeyListener true
+            } else if (editing && keyEvent.action == KeyEvent.ACTION_UP) {
+                //the field opens the keyboard again
+                keyboardOpen = true
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> if (editing && list != null && list.rows.isNotEmpty()) {
                 if (keyEvent.action == KeyEvent.ACTION_DOWN) list.moveHighlight(down = true)
@@ -124,6 +127,29 @@ class ActionBar @JvmOverloads constructor(
             KeyEvent.KEYCODE_DPAD_LEFT -> list?.clearHighlight()
         }
         false
+    }
+
+    /** The soft keyboard was asked for and not left with Back: it takes the arrows */
+    private var keyboardOpen = false
+        set(value) {
+            field = value
+            suggestionsView?.hint = if (value) context.getString(R.string.suggestions_back_hint) else null
+        }
+    /** The Back key in progress closed the keyboard: its release does nothing else */
+    private var backClosesKeyboard = false
+
+    /** The keyboard keeps the arrows to itself, so Back leaves it for the first suggestion; without any it only closes */
+    private fun onBackPreIme(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            backClosesKeyboard = editing && keyboardOpen && suggestionsView?.rows?.isNotEmpty() == true
+            keyboardOpen = false
+            if (backClosesKeyboard) {
+                (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+                    .hideSoftInputFromWindow(vb.etUrl.windowToken, 0)
+                if (suggestionsView?.highlightedRow == null) suggestionsView?.moveHighlight(down = true)
+            }
+        }
+        return backClosesKeyboard
     }
 
     /** The field is submitted: the address it completed inline, else its text (an address or a search) */
@@ -239,6 +265,7 @@ class ActionBar @JvmOverloads constructor(
         vb.etUrl.onFocusChangeListener = etUrlFocusChangeListener
         vb.etUrl.setOnKeyListener(etUrlKeyListener)
         vb.etUrl.setOnTouchListener(etUrlTouchListener)
+        vb.etUrl.onBackPreIme = ::onBackPreIme
 
 
         (context as AppCompatActivity).lifecycleScope.launch {
@@ -468,7 +495,7 @@ class ActionBar @JvmOverloads constructor(
         suggestions?.start(textBeforeEditing)
         inlineCompletion?.start()
         val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-        imm.showSoftInput(vb.etUrl, InputMethodManager.SHOW_IMPLICIT)
+        keyboardOpen = imm.showSoftInput(vb.etUrl, InputMethodManager.SHOW_IMPLICIT)
         if (selectAllLater) {
             //not once the user typed: that would select what was completed inline too;
             //nor once a mouse placed the cursor or selected text
@@ -485,6 +512,7 @@ class ActionBar @JvmOverloads constructor(
     private fun stopEditing(submitted: Boolean) {
         if (!editing) return
         editing = false
+        keyboardOpen = false
         inlineCompletion?.stop()
         suggestions?.stop()
         val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager

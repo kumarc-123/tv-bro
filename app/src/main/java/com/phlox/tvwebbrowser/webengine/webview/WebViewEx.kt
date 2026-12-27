@@ -179,6 +179,8 @@ open class WebViewEx(context: Context, val callback: Callback, val jsInterface: 
          */
         fun switchSiteView(url: String): Boolean
         fun onPageStarted(url: String?)
+        /** The page paints: nothing of the one before it is shown any more */
+        fun onPageVisible(url: String?)
         fun onScrolled(scrollY: Int, dy: Int)
         fun onPageFinished(url: String?)
         fun onPageCertificateError(url: String?)
@@ -448,7 +450,10 @@ open class WebViewEx(context: Context, val callback: Callback, val jsInterface: 
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val currentPageUrl = currentOriginalUrl
 
-                if (currentPageUrl != null && currentPageUrl.toString().startsWith(Config.HOME_PAGE_URL,
+                //the request of the page itself too: a tab restored from its state asks for it before the app knows its
+                //address, and the copy of the page on the web was shown then
+                val isHomePage = request.isForMainFrame && request.url.toString().startsWith(Config.HOME_PAGE_URL)
+                if (isHomePage || currentPageUrl != null && currentPageUrl.toString().startsWith(Config.HOME_PAGE_URL,
                         ignoreCase = true)) {
                     HomePageHelper.shouldInterceptRequest(view, request)?.let {
                         return it
@@ -516,6 +521,8 @@ open class WebViewEx(context: Context, val callback: Callback, val jsInterface: 
                 pageZoom.onPageStarted()
                 callback.onPageStarted(url)
             }
+
+            override fun onPageCommitVisible(view: WebView, url: String?) = callback.onPageVisible(url)
 
             override fun onPageFinished(view: WebView, url: String?) {
                 super.onPageFinished(view, url)

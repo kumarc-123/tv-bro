@@ -12,6 +12,14 @@ object PageZoom {
     /** The zooms a step goes through, from the smallest */
     val STEPS = listOf(33, 50, 67, 80, 90, DEFAULT)
 
+    /**
+     * The zoom of sites the user gave none in the interface shown, unless one is chosen in the settings: a TV is only 960
+     * CSS pixels wide at 100%, where sites give their narrow layouts and a video as wide as the page fills the screen
+     */
+    @Volatile
+    var interfaceDefault = DEFAULT
+    const val TV_DEFAULT = 80
+
     /** The next smaller zoom; null at the smallest */
     fun smaller(zoom: Int): Int? = STEPS.lastOrNull { it < zoom }
 

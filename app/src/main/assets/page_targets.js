@@ -1,21 +1,27 @@
 /*
  * Finds what the remote goes to next when its arrows jump between the buttons, links and fields of the page
  * (PageTargets.kt). An expression, evaluated in the top frame at each press: a function of the direction (0 left,
- * 1 up, 2 right, 3 down), the cursor (pixels of the view) and the size of the view, which gives
+ * 1 up, 2 right, 3 down), the cursor (pixels of the view), the size of the view, whether the key is held and the
+ * edges of the target the remote is on ([l, t, r, b], pixels of the view, [] when it jumps but is on none, null when the
+ * user went inside what is under the cursor with OK), which gives
  *  {k: "to", x, y, l, t, r, b}: the point to click and the edges of the target, pixels of the view;
  *  {k: "scroll"}: nothing near that way, the page was scrolled instead;
- *  {k: "free"}: the cursor is in a frame of another site, whose contents can not be seen: it moves freely there;
+ *  {k: "free"}: the user went into a frame of another site, whose contents can not be seen: it moves freely there;
  *  {k: "none"}: nothing that way.
+ * With the direction -1 it only looks, before a key is pressed, and scrolls nothing: {near: [the answer of each
+ * direction, null where a press has to ask], here: the target the remote is on as it is now, or null}.
  */
-(function (dir, viewX, viewY, viewWidth, viewHeight, repeat) {
+(function (dir, viewX, viewY, viewWidth, viewHeight, repeat, bounds) {
   'use strict';
   var TARGETS = 'a[href],area[href],button,input:not([type=hidden]),select,textarea,summary,video,audio[controls],iframe,' +
     '[role=button],[role=link],[role=tab],[role=menuitem],[role=menuitemradio],[role=menuitemcheckbox],[role=option],' +
     '[role=checkbox],[role=radio],[role=switch],[role=slider],[role=textbox],[role=combobox],[contenteditable=""],' +
     '[contenteditable=true],[onclick],[tabindex]:not([tabindex^="-"])';
   /** The search of the screen for elements that only look clickable (cursor: pointer) stops after this */
-  var BUDGET_MS = 8;
-  var horizontal = dir === 0 || dir === 2, forward = dir >= 2;
+  var looks = dir < 0, BUDGET_MS = looks ? 12 : 8;
+  var horizontal, forward;
+  function face(d) { dir = d; horizontal = d === 0 || d === 2; forward = d >= 2; }
+  face(dir);
   var width = window.innerWidth, height = window.innerHeight;
   var vv = window.visualViewport;
   var zoom = viewWidth / (vv ? vv.width : width);
@@ -142,6 +148,7 @@
   // takes too long on a TV. From the middle of the way outwards, while there is time
   var deadline = performance.now() + BUDGET_MS, seen = new Set(), points = [];
   for (var gx = 12; gx < width; gx += 40) for (var gy = 12; gy < height; gy += 32) {
+    if (looks) { points.push({ x: gx, y: gy, d: Math.abs(gx - x) + Math.abs(gy - y) }); continue; }
     var ahead = horizontal ? (gx - x) * (forward ? 1 : -1) : (gy - y) * (forward ? 1 : -1);
     if (ahead < -40) continue;
     points.push({ x: gx, y: gy, d: Math.max(0, ahead) + 2 * Math.abs(horizontal ? gy - y : gx - x) });
@@ -170,55 +177,6 @@
     return true;
   });
 
-  // Where the remote is: the smallest target under the cursor
-  var under = at(x, y), from = null, fromArea = Infinity;
-  if (under && under.tagName === 'IFRAME' && !frameDocument(under)) {
-    var fr = rectOf(under);
-    //a small frame is a button (a share or a captcha box), a player is not
-    if (fr.r - fr.l > 160 && fr.b - fr.t > 100) return { k: 'free' };
-  }
-  found.forEach(function (c) {
-    if (x < c.r.l - 1 || x > c.r.r + 1 || y < c.r.t - 1 || y > c.r.b + 1) return;
-    var size = (c.r.r - c.r.l) * (c.r.b - c.r.t);
-    if (size < fromArea && isInside(under, c.el)) { from = c; fromArea = size; }
-  });
-  var f = from ? from.r : { l: x, t: y, r: x, b: y };
-  //the picture and the title of one thing (links to the same page, next to each other) are one stop on the way up and down
-  if (!horizontal && from && from.el.href) found.forEach(function (c) {
-    var r = c.r;
-    if (c === from || c.el.href !== from.el.href || r.r < f.l || r.l > f.r || r.b < f.t - 40 || r.t > f.b + 40) return;
-    f = { l: Math.min(f.l, r.l), t: Math.min(f.t, r.t), r: Math.max(f.r, r.r), b: Math.max(f.b, r.b) };
-  });
-  var fromPinned = !!under && pinned(under);
-  var scroller = scrollerOf(under);
-  var pageScrolls = !horizontal && !!scroller;
-
-  // How far each one is that way: along it, and three times what it is aside
-  var next = [];
-  found.forEach(function (c) {
-    if (c === from || isInside(from && from.el, c.el)) return;
-    var r = c.r, along, aside, size, middle;
-    if (horizontal) {
-      along = forward ? r.l - f.r : f.l - r.r;
-      size = Math.min(r.r - r.l, f.r - f.l);
-      aside = Math.max(0, r.t - f.b, f.t - r.b);
-      middle = Math.abs((r.t + r.b) - (f.t + f.b)) / 2;
-      if (forward ? r.r <= f.r + 1 : r.l >= f.l - 1) return;
-    } else {
-      along = forward ? r.t - f.b : f.t - r.b;
-      size = Math.min(r.b - r.t, f.b - f.t);
-      aside = Math.max(0, r.l - f.r, f.l - r.r);
-      middle = Math.abs((r.l + r.r) - (f.l + f.r)) / 2;
-      if (forward ? r.b <= f.b + 1 : r.t >= f.t - 1) return;
-    }
-    if (along < -size / 2 - 1) return;
-    along = Math.max(0, along);
-    //left and right stay in the row
-    if (horizontal && (aside > Math.min(along, 60) + 4 || pinned(c.el) !== fromPinned)) return;
-    next.push({ el: c.el, r: r, score: along + 3 * aside + middle * 0.5 });
-  });
-  next.sort(function (a, b) { return a.score - b.score; });
-
   function onScreen(r) { return r.r > 4 && r.l < width - 4 && r.b > 4 && r.t < height - 4; }
   function clip(r) {
     return { l: Math.max(r.l, 0), t: Math.max(r.t, 0), r: Math.min(r.r, width), b: Math.min(r.b, height) };
@@ -239,31 +197,117 @@
     return { k: 'to', x: vx(point.x), y: vy(point.y), l: vx(r.l), t: vy(r.t), r: vx(r.r), b: vy(r.b) };
   }
 
-  for (var n = 0, tried = 0; n < next.length && tried < 24; n++) {
-    var c = next[n], r = c.r;
-    //the header is there at each scroll: the page goes first
-    if (pageScrolls && !fromPinned && pinned(c.el)) continue;
-    tried++;
-    //too far to jump: the user would miss what is between
-    if (!horizontal && (forward ? r.t - f.b : f.t - r.b) > height * 0.75 && scroller) break;
-    var margin = horizontal ? 0 : height * 0.12, tall = r.b - r.t > height * 0.6;
-    var cut = horizontal ? r.l < 0 || r.r > width : forward ? r.b > height - margin : r.t < margin;
-    if (cut && !pinned(c.el) && !(tall && onScreen(r) && Math.min(r.b, height) - Math.max(r.t, 0) > height * 0.4)) {
-      if (!onScreen(r) && !scroller && !horizontal) continue;
-      c.el.scrollIntoView({ block: horizontal ? 'nearest' : 'center', inline: horizontal ? 'center' : 'nearest', behavior: 'instant' });
-      r = rectOf(c.el);
+  // Where the remote is: the target it jumped to, whatever the page shows over it since then (a preview, a menu);
+  // else the smallest one under the cursor
+  var under = at(x, y), from = null, fromArea = Infinity;
+  if (bounds) {
+    var near = [bounds[0] / zoom + panX, bounds[1] / zoom + panY, bounds[2] / zoom + panX, bounds[3] / zoom + panY];
+    var off = 9;
+    found.forEach(function (c) {
+      var r = clip(c.r);
+      var d = Math.max(Math.abs(r.l - near[0]), Math.abs(r.t - near[1]), Math.abs(r.r - near[2]), Math.abs(r.b - near[3]));
+      if (d < off) { off = d; from = c; }
+    });
+  }
+  if (!from && !bounds && under && under.tagName === 'IFRAME' && !frameDocument(under)) {
+    var fr = rectOf(under);
+    //a small frame is a button (a share or a captcha box), a player is not
+    if (fr.r - fr.l > 160 && fr.b - fr.t > 100) return looks ? { near: [null, null, null, null], here: null } : { k: 'free' };
+  }
+  if (!from) found.forEach(function (c) {
+    if (x < c.r.l - 1 || x > c.r.r + 1 || y < c.r.t - 1 || y > c.r.b + 1) return;
+    var size = (c.r.r - c.r.l) * (c.r.b - c.r.t);
+    if (size < fromArea && isInside(under, c.el)) { from = c; fromArea = size; }
+  });
+  var fromPinned = !!under && pinned(from ? from.el : under);
+
+  function go() {
+    var f = from ? from.r : { l: x, t: y, r: x, b: y };
+    //the picture and the title of one thing (links to the same page, next to each other) are one stop on the way up and down
+    if (!horizontal && from && from.el.href) found.forEach(function (c) {
+      var r = c.r;
+      if (c === from || c.el.href !== from.el.href || r.r < f.l || r.l > f.r || r.b < f.t - 40 || r.t > f.b + 40) return;
+      f = { l: Math.min(f.l, r.l), t: Math.min(f.t, r.t), r: Math.max(f.r, r.r), b: Math.max(f.b, r.b) };
+    });
+    var scroller = scrollerOf(from ? from.el : under);
+    var pageScrolls = !horizontal && !!scroller;
+
+    // How far each one is that way: along it, and three times what it is aside
+    var next = [];
+    found.forEach(function (c) {
+      if (c === from || isInside(from && from.el, c.el)) return;
+      var r = c.r, along, aside, size, middle;
+      if (horizontal) {
+        along = forward ? r.l - f.r : f.l - r.r;
+        size = Math.min(r.r - r.l, f.r - f.l);
+        aside = Math.max(0, r.t - f.b, f.t - r.b);
+        middle = Math.abs((r.t + r.b) - (f.t + f.b)) / 2;
+        if (forward ? r.r <= f.r + 1 : r.l >= f.l - 1) return;
+      } else {
+        along = forward ? r.t - f.b : f.t - r.b;
+        size = Math.min(r.b - r.t, f.b - f.t);
+        aside = Math.max(0, r.l - f.r, f.l - r.r);
+        middle = Math.abs((r.l + r.r) - (f.l + f.r)) / 2;
+        if (forward ? r.b <= f.b + 1 : r.t >= f.t - 1) return;
+      }
+      if (along < -size / 2 - 1) return;
+      along = Math.max(0, along);
+      //left and right stay in the row
+      if (horizontal && (aside > Math.min(along, 60) + 4 || pinned(c.el) !== fromPinned)) return;
+      next.push({ el: c.el, r: r, score: along + 3 * aside + middle * 0.5 });
+    });
+    next.sort(function (a, b) { return a.score - b.score; });
+
+    for (var n = 0, tried = 0; n < next.length && tried < 24; n++) {
+      var c = next[n], r = c.r;
+      //the header is there at each scroll: the page goes first
+      if (pageScrolls && !fromPinned && pinned(c.el)) continue;
+      tried++;
+      //too far to jump: the user would miss what is between
+      if (!horizontal && (forward ? r.t - f.b : f.t - r.b) > height * 0.75 && scroller) {
+        if (looks) return null;
+        break;
+      }
+      var margin = horizontal ? 0 : height * 0.12, tall = r.b - r.t > height * 0.6;
+      var cut = horizontal ? r.l < 0 || r.r > width : forward ? r.b > height - margin : r.t < margin;
+      if (cut && !pinned(c.el) && !(tall && onScreen(r) && Math.min(r.b, height) - Math.max(r.t, 0) > height * 0.4)) {
+        if (!onScreen(r) && !scroller && !horizontal) continue;
+        if (looks) return null;
+        c.el.scrollIntoView({ block: horizontal ? 'nearest' : 'center', inline: horizontal ? 'center' : 'nearest', behavior: 'instant' });
+        r = rectOf(c.el);
+      }
+      if (!onScreen(r)) continue;
+      r = clip(r);
+      if (r.r - r.l < 4 || r.b - r.t < 4) continue;
+      var point = pointOf(c.el, r);
+      if (point) return result(point, r);
     }
-    if (!onScreen(r)) continue;
-    r = clip(r);
-    if (r.r - r.l < 4 || r.b - r.t < 4) continue;
-    var point = pointOf(c.el, r);
-    if (point) return result(point, r);
+    if (scroller) {
+      if (looks) return null;
+      var by = horizontal ? scroller.clientWidth * 0.6 : Math.min(height, scroller.clientHeight || height) * 0.6;
+      if (!forward) by = -by;
+      //what comes into view with it: the press goes there and not only nearer
+      var lands = !repeat && next.filter(function (c) {
+        if (pinned(c.el)) return false;
+        var start = horizontal ? c.r.l - by : c.r.t - by, end = horizontal ? c.r.r - by : c.r.b - by;
+        return start > 0 && end < (horizontal ? width : height);
+      }).slice(0, 12);
+      if (lands && lands.length) {
+        scroller.scrollBy({ left: horizontal ? by : 0, top: horizontal ? 0 : by, behavior: 'instant' });
+        for (var i = 0; i < lands.length; i++) {
+          var l = rectOf(lands[i].el), to = onScreen(l) && pointOf(lands[i].el, clip(l));
+          if (to) return result(to, clip(l));
+        }
+        return { k: 'scroll' };
+      }
+      scroller.scrollBy({ left: horizontal ? by : 0, top: horizontal ? 0 : by, behavior: repeat ? 'instant' : 'smooth' });
+      return { k: 'scroll' };
+    }
+    return looks ? null : { k: 'none' };
   }
-  if (scroller) {
-    var by = horizontal ? scroller.clientWidth * 0.6 : Math.min(height, scroller.clientHeight || height) * 0.6;
-    if (!forward) by = -by;
-    scroller.scrollBy({ left: horizontal ? by : 0, top: horizontal ? 0 : by, behavior: repeat ? 'instant' : 'smooth' });
-    return { k: 'scroll' };
-  }
-  return { k: 'none' };
+
+  if (!looks) return go();
+  var answers = [0, 1, 2, 3].map(function (d) { face(d); return go(); });
+  var here = from && onScreen(from.r) && pointOf(from.el, clip(from.r));
+  return { near: answers, here: here ? result(here, clip(from.r)) : null };
 })

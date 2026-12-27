@@ -19,6 +19,8 @@ data class CurrentTabState(
     val title: String = "",
     /** A page is loading: the UI offers to stop it instead of reloading */
     val loading: Boolean = false,
+    /** See [com.phlox.tvwebbrowser.model.BrowserTab.firstPaintPending] */
+    val firstPaintPending: Boolean = false,
     val canGoBack: Boolean = false,
     val canGoForward: Boolean = false,
     val adBlockEnabled: Boolean = false,

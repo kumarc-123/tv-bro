@@ -36,6 +36,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
+import com.phlox.tvwebbrowser.webengine.PageZoom
 import com.phlox.tvwebbrowser.webengine.mediaPlayback
 import com.phlox.tvwebbrowser.singleton.shortcuts.KeyBinding
 import com.phlox.tvwebbrowser.AppContext
@@ -198,6 +199,7 @@ class MainActivity : AppCompatActivity(), BrowserShell.Host {
         //the kids profile is of the TV interface only
         uiMode = UiModeSelector.select(this, config.interfaceMode)
         HomePageUrl.hasNativeScreen = uiMode == UiMode.TV
+        PageZoom.interfaceDefault = if (uiMode == UiMode.TV) PageZoom.TV_DEFAULT else PageZoom.DEFAULT
         if (!coldStartHandled) {
             coldStartHandled = true
             //the device was switched off, or the system ended the process (asking who is watching is in onResume)

@@ -163,7 +163,7 @@ class TVBro : Application(), Application.ActivityLifecycleCallbacks {
             val uri = Uri.parse(url)
             val host = uri.host
             if ((uri.scheme != "http" && uri.scheme != "https") || host.isNullOrEmpty()) PageZoom.DEFAULT
-            else container.data.hostConfigs.pageZoomSetting(host) ?: PageZoom.DEFAULT
+            else container.data.hostConfigs.pageZoomSetting(host) ?: AppContext.provideConfig().defaultPageZoom
         }
     }
 

@@ -3,6 +3,7 @@ package com.phlox.tvwebbrowser.activity.main.view.tabs
 import android.content.Context
 import android.graphics.Rect
 import android.util.AttributeSet
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import androidx.constraintlayout.widget.ConstraintLayout
@@ -56,6 +57,12 @@ class TabsView @JvmOverloads constructor(
     })
     vb.btnAdd.setOnClickListener{
       listener?.onAddNewTabSelected()
+    }
+    //Down goes to the page under the strip, as from the tabs
+    vb.btnAdd.setOnKeyListener { _, keyCode, event ->
+      if (keyCode != KeyEvent.KEYCODE_DPAD_DOWN) return@setOnKeyListener false
+      if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) listener?.onTitleSelected(current)
+      true
     }
   }
 

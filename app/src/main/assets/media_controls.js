@@ -81,7 +81,31 @@ function tvBroWatchMedia(send, frames) {
     function fillsWindow(m) {
         var w = m.ownerDocument.defaultView;
         var r = m.getBoundingClientRect();
-        return !!w && r.width >= w.innerWidth * 0.9 && r.height >= w.innerHeight * 0.9;
+        if (!w) return false;
+        // one side is enough: a film wider than the screen may have an element of its own shape
+        var width = r.width / w.innerWidth, height = r.height / w.innerHeight;
+        return (width >= 0.9 && height >= 0.5) || (height >= 0.9 && width >= 0.5);
+    }
+
+    // set while a frame above tells that this one fills the screen, not in fullscreen
+    var parentFills = false;
+
+    // the element shows on nearly the whole screen now (a player as big as it, scrolled into view)
+    function fillsScreen(el) {
+        var w = el.ownerDocument.defaultView;
+        if (!w || !(window === window.top || parentFills)) return false;
+        var r = el.getBoundingClientRect(), left = r.left, top = r.top;
+        while (w !== window) {
+            var f = w.frameElement;
+            if (!f) return false;
+            var fr = f.getBoundingClientRect();
+            left += fr.left + f.clientLeft;
+            top += fr.top + f.clientTop;
+            w = f.ownerDocument.defaultView;
+        }
+        var across = Math.min(left + r.width, w.innerWidth) - Math.max(left, 0);
+        var down = Math.min(top + r.height, w.innerHeight) - Math.max(top, 0);
+        return across >= w.innerWidth * 0.9 && down >= w.innerHeight * 0.75;
     }
 
     function isFullscreen(m) {
@@ -189,6 +213,7 @@ function tvBroWatchMedia(send, frames) {
             media: true,
             playing: isPlaying(m),
             fullscreen: isFullscreen(m),
+            fills: m.tagName == 'VIDEO' && fillsScreen(m),
             position: m.currentTime,
             duration: isFinite(m.duration) ? m.duration : null,
             // a live stream has no end (an unknown duration is NaN)
@@ -228,28 +253,31 @@ function tvBroWatchMedia(send, frames) {
         if (e.type == 'timeupdate') reportTime(); else report();
     }
     // tells the frames of other origins (and those with scripts of the app) inside whether they are in fullscreen:
-    // 'tvbro-fullscreen:1' to those in it, 'tvbro-fullscreen:0' to those told so before when they are not anymore
+    // 'tvbro-fullscreen:1' to those in it, 'tvbro-fullscreen:2' to those that fill the screen without it,
+    // 'tvbro-fullscreen:0' to those told so before when they are not anymore
     var FULLSCREEN_MARK = 'tvbro-fullscreen:';
     var toldFullscreen = [];
     function tellFrames() {
         var docs = [document].concat(childWindows().map(function(w) { return w.document; }));
-        var inside = [];
+        var inside = [], filling = [];
         docs.forEach(function(doc) {
             var list = doc.querySelectorAll('iframe, frame');
             for (var i = 0; i < list.length; i++) {
                 var f = list[i];
                 if (frames && scriptlessWindow(f)) continue; // its media are this frame's
                 var w = f.contentWindow;
-                if (w && fullscreenOf(f)) inside.push(w);
+                if (!w) continue;
+                if (fullscreenOf(f)) inside.push(w); else if (fillsScreen(f)) filling.push(w);
             }
         });
         var told = toldFullscreen;
-        toldFullscreen = inside;
+        toldFullscreen = inside.concat(filling);
         function tell(w, value) {
             try { w.postMessage(FULLSCREEN_MARK + value, '*'); } catch (e) {}
         }
         inside.forEach(function(w) { tell(w, 1); });
-        told.forEach(function(w) { if (inside.indexOf(w) < 0) tell(w, 0); });
+        filling.forEach(function(w) { tell(w, 2); });
+        told.forEach(function(w) { if (toldFullscreen.indexOf(w) < 0) tell(w, 0); });
     }
     function onFullscreenChange() {
         tellFrames();
@@ -260,11 +288,22 @@ function tvBroWatchMedia(send, frames) {
         // the mark is for the scripts of the app, not for the page
         e.stopImmediatePropagation();
         if (e.source !== window.parent || window.parent === window) return;
-        parentFullscreen = e.data == FULLSCREEN_MARK + 1;
+        var full = e.data == FULLSCREEN_MARK + 1, fills = e.data == FULLSCREEN_MARK + 2;
+        if (full == parentFullscreen && fills == parentFills) return;
+        parentFullscreen = full;
+        parentFills = fills;
         onFullscreenChange();
     }, true);
     // the video fills the frame only once it is laid out anew
-    window.addEventListener('resize', report, true);
+    window.addEventListener('resize', onFullscreenChange, true);
+    // what fills the screen changes as the page scrolls and lays out; a frame that loaded anew is told again
+    var scrolling = null;
+    window.addEventListener('scroll', function() {
+        if (!scrolling) scrolling = setTimeout(function() { scrolling = null; onFullscreenChange(); }, 200);
+    }, true);
+    setInterval(function() {
+        if (toldFullscreen.length || document.querySelector('iframe, frame')) tellFrames();
+    }, 1000);
 
     function listen(w) {
         MEDIA_EVENTS.forEach(function(type) { w.addEventListener(type, onMediaEvent, true); });

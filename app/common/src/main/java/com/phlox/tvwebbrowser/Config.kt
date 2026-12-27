@@ -1,5 +1,6 @@
 package com.phlox.tvwebbrowser
 
+import com.phlox.tvwebbrowser.webengine.PageZoom
 import android.annotation.SuppressLint
 import android.content.SharedPreferences
 import com.phlox.tvwebbrowser.model.FullscreenPlayer
@@ -43,6 +44,7 @@ class Config(val prefs: SharedPreferences, private val credentialsPrefs: SharedP
         const val DISABLE_MOTION_AXES_DPAD_NAVIGATION_KEY = "disable_motion_axes_dpad_navigation"
         const val MOUSE_RIGHT_BUTTON_BACK_KEY = "mouse_right_button_back"
         const val JUMP_BETWEEN_TARGETS_KEY = "jump_between_targets"
+        const val DEFAULT_PAGE_ZOOM_KEY = "default_page_zoom"
         /** Percent of built-in default (100 = default). Range [CURSOR_PHYSICS_PERCENT_MIN], [CURSOR_PHYSICS_PERCENT_MAX]. */
         const val CURSOR_MAX_SPEED_PERCENT_KEY = "cursor_max_speed_percent"
         const val CURSOR_ACCELERATION_PERCENT_KEY = "cursor_acceleration_percent"
@@ -329,6 +331,13 @@ class Config(val prefs: SharedPreferences, private val credentialsPrefs: SharedP
         get() = prefs.getBoolean(MOUSE_RIGHT_BUTTON_BACK_KEY, true)
         set(value) {
             prefs.edit().putBoolean(MOUSE_RIGHT_BUTTON_BACK_KEY, value).apply()
+        }
+
+    /** The page zoom of sites that have none of their own ([PageZoom]), in percent */
+    var defaultPageZoom: Int
+        get() = prefs.getInt(DEFAULT_PAGE_ZOOM_KEY, 0).takeIf { it in PageZoom.STEPS } ?: PageZoom.interfaceDefault
+        set(value) {
+            prefs.edit().putInt(DEFAULT_PAGE_ZOOM_KEY, value).apply()
         }
 
     /**

@@ -20,6 +20,10 @@ import kotlin.math.min
  * starts or a [hint] comes (longer with a hint); it tells what Up ([upHint]) and Down ([hint]) do. Media keys
  * keep working through the shortcuts. While the built-in player covers the video ([suspended]) the mode is off, and
  * so it is on sites whose player is left as it is ([enabled] false).
+ *
+ * A video that fills the screen without being in fullscreen ([MediaState.fills]: the player of the page is as big as the
+ * screen) is controlled the same way while it plays with sound, but it is a part of the page: Up and Down go on to the
+ * next button of the page, which then has the remote until the video plays anew, and Back is the one of the page.
  */
 class VideoModeController(private val host: Host) {
     interface Host {
@@ -55,6 +59,17 @@ class VideoModeController(private val host: Host) {
     /** Up or Down gave the cursor back in this fullscreen view */
     private var cursorRequested = false
 
+    /** The video fills the page, not in fullscreen */
+    private var inPage = false
+
+    /** The bar, a panel or a screen is over the page: a video in it does not get the keys */
+    var covered = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (inPage || !value) update()
+        }
+
     /** The keys go to the video */
     var isActive = false
         private set
@@ -74,6 +89,9 @@ class VideoModeController(private val host: Host) {
             field = value
             renderOsd()
         }
+
+    /** What Up and Down do for a video in the page, in place of [upHint] */
+    var pageHint: String? = null
 
     /**
      * The built-in player covers the video: the keys and the seek bar are its own, and the cursor stays as it is
@@ -136,6 +154,10 @@ class VideoModeController(private val host: Host) {
     fun setMedia(media: MediaState?) {
         val old = this.media
         this.media = media
+        //the video plays anew (OK on it), or another one does: it gets the keys again
+        if (!fullscreen && media != null && (old == null || old.source != media.source || (media.playing && !old.playing))) {
+            cursorRequested = false
+        }
         if (isActive && old != null && media != null && old.playing != media.playing) {
             //played or paused by OK, by a media key or by the page
             showOsd()
@@ -172,7 +194,13 @@ class VideoModeController(private val host: Host) {
                     showOsd()
                 }
             }
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> if (inPage) {
+                //the page takes this press already
+                endSeek(apply = true)
+                cursorRequested = true
+                update()
+                return false
+            } else {
                 swallowedKeys.add(keyCode)
                 if (event.repeatCount == 0) {
                     endSeek(apply = true)
@@ -260,16 +288,20 @@ class VideoModeController(private val host: Host) {
     /** Follows a change of the fullscreen view, the media or the cursor */
     private fun update() {
         if (!fullscreen) cursorHidden = false
-        val hasVideo = enabled && fullscreen && media?.fullscreen == true && !suspended
+        val media = media
+        //muted ones are previews and ads; once it has the keys a pause does not take them away
+        inPage = !fullscreen && media != null && media.fills && (inPage || (media.playing && !media.muted))
+        val hasVideo = enabled && !suspended &&
+                (if (fullscreen) media != null && (media.fullscreen || media.fills) else inPage && !covered)
         val active = hasVideo && !cursorRequested
-        backCallback.isEnabled = hasVideo && cursorRequested
+        backCallback.isEnabled = fullscreen && hasVideo && cursorRequested
         if (active != isActive) {
             isActive = active
             if (active) {
                 host.hideCursor()
                 cursorHidden = true
                 //with the hint: the user sees at once that Down plays it in the built-in player
-                showOsd(if (hint != null) HINT_SHOWN_MS else OSD_SHOWN_MS)
+                showOsd(if (hint != null && fullscreen) HINT_SHOWN_MS else OSD_SHOWN_MS)
             } else {
                 endSeek(apply = true)
                 if (fullscreen && cursorRequested && !suspended) showCursor()
@@ -300,7 +332,8 @@ class VideoModeController(private val host: Host) {
             host.renderOsd(null)
             return
         }
-        host.renderOsd(Osd(media, target, target?.let { it - seekStart }, hint, upHint))
+        host.renderOsd(Osd(media, target, target?.let { it - seekStart }, hint.takeIf { !inPage },
+            if (inPage) pageHint else upHint))
         //the next change: the end of the seek shown or of the bar while it plays
         val next = listOf(seekShownUntil, osdUntil).filter { it > now }.minOrNull() ?: return
         handler.postDelayed(updateRunnable, next - now)

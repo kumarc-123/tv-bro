@@ -288,6 +288,12 @@ class AppSettingsStore(
             config.defaultSiteView = value
             controller.onSiteViewSettingsChanged()
         }
+    override var defaultPageZoom: Int
+        get() = config.defaultPageZoom
+        set(value) {
+            config.defaultPageZoom = value
+            controller.onDefaultPageZoomChanged()
+        }
     override var userAgent: String?
         get() = config.userAgent
         set(value) {

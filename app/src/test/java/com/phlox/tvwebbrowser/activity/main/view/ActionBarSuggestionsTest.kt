@@ -111,7 +111,8 @@ class ActionBarSuggestionsTest {
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         assertEquals(1, list.highlighted)
-        assertTrue(list.getChildAt(1).isSelected)
+        //the last of the two rows (a line over them tells of Back while the keyboard is open)
+        assertTrue(list.getChildAt(list.childCount - 1).isSelected)
         assertTrue(bar.isEditingAddress())
         assertTrue(field.hasFocus())
         press(KeyEvent.KEYCODE_DPAD_UP)
@@ -123,6 +124,21 @@ class ActionBarSuggestionsTest {
         assertEquals(listOf("open http://example.com/a"), log)
         assertFalse(bar.isEditingAddress())
         assertEquals(android.view.View.GONE, list.visibility)
+    }
+
+    /** The soft keyboard takes the arrows: Back leaves it for the list */
+    @Test
+    fun backOnTheKeyboardChoosesTheFirstSuggestion() {
+        startEditing("page")
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            assertTrue(field.onKeyPreIme(KeyEvent.KEYCODE_BACK, KeyEvent(action, KeyEvent.KEYCODE_BACK)))
+        }
+        assertEquals(0, list.highlighted)
+        assertTrue(bar.isEditingAddress())
+        //the next Back is the one of the bar
+        assertFalse(field.onKeyPreIme(KeyEvent.KEYCODE_BACK, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK)))
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("open http://example.com/a"), log)
     }
 
     @Test

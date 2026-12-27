@@ -38,6 +38,11 @@ class BrowserTab(var id: Long = 0,
      * gives it back (not kept: a restored tab shows its [url])
      */
     var pageUrl: String? = null
+    /**
+     * The page that started in place of the built-in home page has not painted yet: the home screen of the TV interface
+     * stays until it does, so no empty page is seen in between
+     */
+    var firstPaintPending = false
     private val webEngineHolder = lazy { WebEngineFactory.createWebEngine(this) }
     /** Created on the first access (usually when the tab is shown for the first time) */
     val webEngine: WebEngine get() = webEngineHolder.value

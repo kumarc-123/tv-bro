@@ -47,9 +47,10 @@ class TabsAdapter(private val tabsView: TabsView) : RecyclerView.Adapter<TabView
 
     interface Listener {
         fun onTitleChanged(index: Int)
+        /** OK or Down on a tab: its page is shown and gets the remote */
         fun onTitleSelected(index: Int)
         fun onAddNewTabSelected()
-        /** Down, the Menu key or a long press of OK on the tab, its [view] in the strip */
+        /** The Menu key or a long press of OK on the tab, its [view] in the strip */
         fun showTabMenu(tab: BrowserTab, view: View)
     }
 
@@ -138,11 +139,12 @@ class TabsAdapter(private val tabsView: TabsView) : RecyclerView.Adapter<TabView
             }
 
             vb.root.setOnKeyListener { _, keyCode, event ->
-                if (keyCode != KeyEvent.KEYCODE_DPAD_DOWN && keyCode != KeyEvent.KEYCODE_MENU) {
-                    return@setOnKeyListener false
-                }
-                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                    listener?.showTabMenu(tabState, vb.root)
+                val pressed = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+                when (keyCode) {
+                    //the page is under the strip
+                    KeyEvent.KEYCODE_DPAD_DOWN -> if (pressed) listener?.onTitleSelected(tabState.position)
+                    KeyEvent.KEYCODE_MENU -> if (pressed) listener?.showTabMenu(tabState, vb.root)
+                    else -> return@setOnKeyListener false
                 }
                 true
             }

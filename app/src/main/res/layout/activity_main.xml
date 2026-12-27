@@ -105,7 +105,7 @@
     </LinearLayout>
 
     
-    <!-- under the focused tab: Down opens its menu -->
+    <!-- under the focused tab: Down goes to its page -->
     <LinearLayout
         android:id="@+id/llTabOptionsHint"
         android:layout_width="wrap_content"
@@ -131,7 +131,7 @@
             android:layout_marginStart="@dimen/ds_tab_hint_icon_text"
             android:fontFamily="sans-serif"
             android:textColor="?attr/tbColorDsInk"
-            android:text="@string/tab_options" />
+            android:text="@string/tab_go_to_page" />
     </LinearLayout>
 
     <!-- the hint about a found video that plays in the page: at the top end, where the Videos button of the bar is -->

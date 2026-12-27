@@ -59,6 +59,28 @@ class AddressSuggestionsView @JvmOverloads constructor(
     var highlighted = -1
         private set
 
+    /** A line over the rows that tells how to get to them; null for none */
+    var hint: String? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            if (value == null) {
+                hintView?.let { removeView(it) }
+                hintView = null
+                return
+            }
+            val view = hintView ?: TextView(context, null, 0,
+                R.style.Widget_TVBro_Text_MenuCaption).also {
+                val inset = resources.getDimensionPixelSize(R.dimen.ds_space_menu_inset)
+                it.setPadding(inset, inset / 2, inset, inset / 2)
+                it.setTextColor(context.themeColor(R.attr.tbColorDsInk))
+                addView(it, 0)
+                hintView = it
+            }
+            view.text = value
+        }
+    private var hintView: TextView? = null
+
     private val markColor = context.themeColor(R.attr.tbColorDsControlSelected)
     private val iconTint = ColorStateList.valueOf(context.themeColor(R.attr.tbColorDsIcon))
     private val holders = ArrayList<Holder>()

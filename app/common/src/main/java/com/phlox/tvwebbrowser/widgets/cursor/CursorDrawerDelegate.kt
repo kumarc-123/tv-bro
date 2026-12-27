@@ -170,8 +170,11 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
         get() {
             val newTime = SystemClock.uptimeMillis()
             // on nothing after a jump: OK shows the cursor first, it must not click what the user does not see
-            return newTime - lastCursorUpdate >= CURSOR_DISAPPEAR_TIMEOUT || (jumping && jumpTarget == null)
+            return newTime - lastCursorUpdate >= shownFor || (jumping && jumpTarget == null)
         }
+
+    /** The frame of a target stays longer: once it is gone OK only shows it again, a press more */
+    private val shownFor: Int get() = if (jumpTarget != null) TARGET_DISAPPEAR_TIMEOUT else CURSOR_DISAPPEAR_TIMEOUT
 
     private fun redraw() {
         onCursorChanged?.invoke() ?: surface.postInvalidate()
@@ -179,7 +182,7 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
 
     private fun scheduleCursorHide() {
         mainHandler.removeCallbacks(cursorHideRunnable)
-        mainHandler.postDelayed(cursorHideRunnable, CURSOR_DISAPPEAR_TIMEOUT.toLong())
+        mainHandler.postDelayed(cursorHideRunnable, shownFor.toLong())
     }
 
     interface Callback {
@@ -213,12 +216,15 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
      */
     var jumpTarget: RectF? = null
         private set
+    /** OK was pressed on the target: the user is in it (a player in a frame) until the remote goes on from it */
+    var insideTarget = false
     /** The arrows jump: the cursor itself is not drawn, also while it is on no [jumpTarget] (the page was scrolled) */
     private var jumping = false
     val surfaceHeight: Int get() = surface.height
 
     fun jumpTo(x: Float, y: Float, bounds: RectF) {
         jumping = true
+        insideTarget = false
         jumpTarget = bounds
         cursorPosition.set(bound(x, 0f, (surface.width - 1).toFloat()), bound(y, 0f, (surface.height - 1).toFloat()))
         //a mouse hovers it, so what the page shows only then (the menu of a tile) is there
@@ -589,12 +595,15 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
             // a press already in the page is released as before, a mouse press that waited is dropped
             endPress(cancel = pressPending)
         }
-        lastCursorUpdate = SystemClock.uptimeMillis() - CURSOR_DISAPPEAR_TIMEOUT
+        //the video has the remote now: its next arrow for the page goes on from the player
+        insideTarget = false
+        lastCursorUpdate = SystemClock.uptimeMillis() - TARGET_DISAPPEAR_TIMEOUT
         redraw()
     }
 
     companion object {
         private const val CURSOR_DISAPPEAR_TIMEOUT = 5000
+        private const val TARGET_DISAPPEAR_TIMEOUT = 15_000
         //100ms more to let underlying view handle long press first
         //idea to let geckoview handle long press first (and receive ContentDelegate.onContextMenu callback)
         //and if it doesn't handle it, then we handle it as long press

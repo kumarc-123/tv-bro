@@ -549,7 +549,7 @@ class WebViewWebEngine(val tab: BrowserTab) : WebEngine, VirtualCursorSupport, S
         }
 
         override fun onPageStarted(url: String?) {
-            cursorLayout?.cursorDrawerDelegate?.onPageStarted()
+            cursorLayout?.onPageStarted()
             //a page that came in the wrong view (a redirect to or from a page that needs the mobile view, going
             //back) loads again in its own, once. For a redirect WebView (58 at least) still tells the page before
             //it as its url here: a reload would load that one again, so the page is loaded by its url
@@ -567,7 +567,12 @@ class WebViewWebEngine(val tab: BrowserTab) : WebEngine, VirtualCursorSupport, S
             callback?.onPageStarted(url)
         }
 
+        override fun onPageVisible(url: String?) {
+            callback?.onPageVisible(url)
+        }
+
         override fun onScrolled(scrollY: Int, dy: Int) {
+            cursorLayout?.onPageScrolled()
             callback?.onPageScrolled(scrollY, dy)
         }
 

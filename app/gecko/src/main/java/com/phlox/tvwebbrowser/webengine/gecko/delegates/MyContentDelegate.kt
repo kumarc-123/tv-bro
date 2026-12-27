@@ -129,6 +129,7 @@ class MyContentDelegate(private val webEngine: GeckoWebEngine): GeckoSession.Con
 
     override fun onFirstContentfulPaint(session: GeckoSession) {
         super.onFirstContentfulPaint(session)
+        webEngine.callback?.onPageVisible(webEngine.url)
     }
 
     override fun onPaintStatusReset(session: GeckoSession) {

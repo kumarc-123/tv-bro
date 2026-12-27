@@ -857,6 +857,11 @@
     <string name="bar_layout_moving">↑ ↓ to move, OK when done</string>
     <string name="bar_layout_unavailable">Not available now</string>
     <string name="bar_layout_buttons">Buttons: %1$d/%2$d</string>
+    <string name="settings_page_zoom">Size of pages</string>
+    <string name="settings_page_zoom_summary">Smaller shows more of a page, as on a computer. A size you give a site from the cursor menu stays its own.</string>
+    <string name="tab_go_to_page">Go to the page. Hold OK for tab options</string>
+    <string name="video_osd_page">Page</string>
+    <string name="suggestions_back_hint">Press Back to pick from this list</string>
     <string name="settings_jump">Arrows jump between buttons</string>
     <string name="settings_jump_summary">The arrows of the remote go from one button or link of the page to the next. Turned off, they move a cursor.</string>
 

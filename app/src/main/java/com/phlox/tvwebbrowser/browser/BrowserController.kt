@@ -347,6 +347,7 @@ class BrowserController : ActiveModel() {
         //renderer): the page is restored from the state saved on the pause, as a background tab is when shown
         if (tab.isWebEngineCreated && tab.webEngine.getView() == null) {
             tab.loading = false
+            tab.firstPaintPending = false
             changeTab(tab)
             publishState()
             return
@@ -574,6 +575,7 @@ class BrowserController : ActiveModel() {
         tab.webEngine.stopLoading()
         //not every engine reports the stopped page as finished
         tab.loading = false
+        tab.firstPaintPending = false
         publishState()
     }
 
@@ -679,6 +681,13 @@ class BrowserController : ActiveModel() {
         publishState()
     }
 
+    /** [com.phlox.tvwebbrowser.Config.defaultPageZoom] changed: the page shown gets it, the others when they load */
+    fun onDefaultPageZoomChanged() {
+        val tab = currentTab.value ?: return
+        val host = pageHostOf(tab) ?: return
+        tab.webEngine.pageZoom?.applyPageZoom(pageZoomOf(host))
+    }
+
     /** [com.phlox.tvwebbrowser.Config.cursorPointer] changed: the cursors of the tabs get their pointer mode again */
     fun onCursorPointerChanged() {
         for (tab in tabsStates) {
@@ -760,11 +769,11 @@ class BrowserController : ActiveModel() {
     private fun pageHostOf(tab: BrowserTab): String? =
         hostNameOf((if (tab.isWebEngineCreated) tab.webEngine.url else null) ?: tab.url)
 
-    private fun pageZoomOf(host: String): Int = hostConfigs.pageZoomSetting(host) ?: PageZoom.DEFAULT
+    private fun pageZoomOf(host: String): Int = hostConfigs.pageZoomSetting(host) ?: config.defaultPageZoom
 
     private fun setPageZoom(tab: BrowserTab, host: String, zoom: Int) {
         //the in-memory setting changes right away, the write is not cancelled with the model
-        TVBro.container.appScope.launch { hostConfigs.setPageZoom(host, zoom.takeIf { it != PageZoom.DEFAULT }) }
+        TVBro.container.appScope.launch { hostConfigs.setPageZoom(host, zoom.takeIf { it != config.defaultPageZoom }) }
         tab.webEngine.pageZoom?.applyPageZoom(zoom)
     }
 
@@ -894,6 +903,7 @@ class BrowserController : ActiveModel() {
             currentTab.value?.apply {
                 //its engine will not report the end of the loading
                 loading = false
+                firstPaintPending = false
                 webEngine.onDetachFromWindow(completely = false, destroyTab = false)
                 onPause()
                 saveTab(this@apply)
@@ -1012,6 +1022,7 @@ class BrowserController : ActiveModel() {
             host = hostNameOf(tab) ?: "",
             title = tab.title,
             loading = tab.loading,
+            firstPaintPending = tab.firstPaintPending,
             canGoBack = tab.webEngine.canGoBack(),
             canGoForward = tab.webEngine.canGoForward(),
             adBlockEnabled = isAdBlockEnabled(tab),
@@ -1132,7 +1143,9 @@ class BrowserController : ActiveModel() {
         }
 
         override fun onPageStarted(url: String?) {
+            val fromHome = tab.firstPaintPending || HomePageUrl.isBuiltIn(tab.pageUrl, config)
             updateUrl(url)
+            tab.firstPaintPending = fromHome && !HomePageUrl.isBuiltIn(tab.pageUrl, config)
             //a certificate error stays with its host (pages without a host, like the warning, keep it too)
             val host = hostNameOf(tab)
             if (host != null && host != tab.certificateErrorHost) tab.certificateErrorHost = null
@@ -1164,8 +1177,15 @@ class BrowserController : ActiveModel() {
             }
         }
 
+        override fun onPageVisible(url: String?) {
+            if (!tab.firstPaintPending || HomePageUrl.isBuiltIn(url, config)) return
+            tab.firstPaintPending = false
+            publishState()
+        }
+
         override fun onPageFinished(url: String?) {
             tab.loading = false
+            tab.firstPaintPending = false
             if (currentTab.value == null) {
                 return
             }
@@ -1193,6 +1213,7 @@ class BrowserController : ActiveModel() {
             val host = viewHost ?: return
             if (currentTab.value != tab) return
             tab.loading = false
+            tab.firstPaintPending = false
             if (host.createTabView(tab) == null) return
             applySiteView(tab)
             tab.webEngine.onAttachToWindow(engineCallback(tab, host), host.tabsContainer)

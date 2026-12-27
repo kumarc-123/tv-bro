@@ -19,6 +19,8 @@ interface TabEngineEvents {
     fun onReceivedIcon(icon: Bitmap)
     fun shouldOverrideUrlLoading(url: String): Boolean
     fun onPageStarted(url: String?)
+    /** The page that started paints: nothing of the one before it is shown any more */
+    fun onPageVisible(url: String?) {}
     fun onPageFinished(url: String?)
     fun onPageCertificateError(url: String?)
     fun onBlockedAd(uri: String)

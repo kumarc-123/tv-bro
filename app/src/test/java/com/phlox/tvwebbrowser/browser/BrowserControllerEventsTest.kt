@@ -288,6 +288,24 @@ class BrowserControllerEventsTest {
     }
 
     @Test
+    fun aPageOpenedFromHomeIsWaitedForUntilItPaints() {
+        val tab = open(com.phlox.tvwebbrowser.Config.HOME_PAGE_URL)
+        tab.callback.onPageStarted(com.phlox.tvwebbrowser.Config.HOME_PAGE_URL)
+        assertFalse(state.firstPaintPending)
+        for (end in listOf<(String) -> Unit>({ tab.callback.onPageVisible(it) }, { tab.callback.onPageFinished(it) })) {
+            tab.pageUrl = com.phlox.tvwebbrowser.Config.HOME_PAGE_URL
+            tab.fakeEngine.loadedUrls += "https://a.com/"
+            tab.callback.onPageStarted("https://a.com/")
+            assertTrue(state.firstPaintPending)
+            end("https://a.com/")
+            assertFalse(state.firstPaintPending)
+        }
+        //from page to page the one before stays by itself
+        tab.callback.onPageStarted("https://a.com/")
+        assertFalse(state.firstPaintPending)
+    }
+
+    @Test
     fun pageLoadingIsShownFromStartToFinish() {
         val tab = open("https://a.com/")
         assertFalse(state.loading)

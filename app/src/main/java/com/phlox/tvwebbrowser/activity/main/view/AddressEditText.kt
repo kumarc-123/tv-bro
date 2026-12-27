@@ -2,6 +2,7 @@ package com.phlox.tvwebbrowser.activity.main.view
 
 import android.content.Context
 import android.util.AttributeSet
+import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputConnectionWrapper
@@ -19,6 +20,12 @@ class AddressEditText @JvmOverloads constructor(
 ) : AppCompatEditText(context, attrs, defStyleAttr) {
     /** Removes the completion shown in the field; false when none is shown */
     var removeCompletion: (() -> Boolean)? = null
+
+    /** Back before the soft keyboard gets it; true if it was taken */
+    var onBackPreIme: ((KeyEvent) -> Boolean)? = null
+
+    override fun onKeyPreIme(keyCode: Int, event: KeyEvent): Boolean =
+        (keyCode == KeyEvent.KEYCODE_BACK && onBackPreIme?.invoke(event) == true) || super.onKeyPreIme(keyCode, event)
 
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
         val connection = super.onCreateInputConnection(outAttrs) ?: return null

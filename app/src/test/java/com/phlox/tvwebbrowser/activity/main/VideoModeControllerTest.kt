@@ -29,8 +29,52 @@ class VideoModeControllerTest {
     })
 
     private fun media(playing: Boolean = true, position: Double = 100.0, duration: Double? = 1000.0,
-                      fullscreen: Boolean = true) =
-        MediaState(playing, position, duration, fullscreen, at = SystemClock.elapsedRealtime())
+                      fullscreen: Boolean = true, fills: Boolean = false, muted: Boolean = false) =
+        MediaState(playing, position, duration, fullscreen, muted = muted, at = SystemClock.elapsedRealtime(), fills = fills)
+
+    private fun inPage(playing: Boolean = true, fills: Boolean = true, muted: Boolean = false) =
+        media(playing = playing, fullscreen = false, fills = fills, muted = muted)
+
+    @Test
+    fun aVideoAsBigAsTheScreenTakesTheKeysInThePageToo() {
+        video.setMedia(inPage())
+        assertTrue(video.isActive)
+        assertEquals("hideCursor", calls.last())
+        assertTrue(press(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertEquals("seekTo 110.0", calls.last())
+        assertTrue(press(KeyEvent.KEYCODE_DPAD_CENTER))
+        video.setMedia(inPage(playing = false))
+        assertTrue(video.isActive)
+        //Back is the one of the page
+        assertFalse(video.backCallback.isEnabled)
+        video.setMedia(inPage(playing = false, fills = false))
+        assertFalse(video.isActive)
+    }
+
+    @Test
+    fun upAndDownGoOnToThePageUntilTheVideoPlaysAnew() {
+        video.setMedia(inPage())
+        assertFalse(press(KeyEvent.KEYCODE_DPAD_DOWN))
+        assertFalse(video.isActive)
+        assertFalse("showCursor" in calls)
+        assertFalse(video.backCallback.isEnabled)
+        video.setMedia(inPage())
+        assertFalse(video.isActive)
+        video.setMedia(inPage(playing = false))
+        video.setMedia(inPage())
+        assertTrue(video.isActive)
+    }
+
+    @Test
+    fun aMutedOrCoveredVideoOfThePageLeavesTheKeys() {
+        video.setMedia(inPage(muted = true))
+        assertFalse(video.isActive)
+        video.setMedia(inPage())
+        video.covered = true
+        assertFalse(video.isActive)
+        video.covered = false
+        assertTrue(video.isActive)
+    }
 
     private fun key(action: Int, keyCode: Int, repeat: Int = 0, downTime: Long = SystemClock.uptimeMillis(),
                     eventTime: Long = downTime) = KeyEvent(downTime, eventTime, action, keyCode, repeat)

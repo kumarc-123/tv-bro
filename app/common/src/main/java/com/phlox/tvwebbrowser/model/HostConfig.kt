@@ -34,7 +34,7 @@ class HostConfig(
     var player: Int? = null
     /**
      * The zoom of the pages of this host in percent, below 100 to show more of them (their layout gets wider);
-     * null for 100
+     * null follows the default ([com.phlox.tvwebbrowser.Config.defaultPageZoom])
      */
     @ColumnInfo(name = "page_zoom")
     var pageZoom: Int? = null

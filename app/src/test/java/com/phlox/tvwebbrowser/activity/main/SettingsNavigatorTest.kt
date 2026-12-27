@@ -67,6 +67,7 @@ class SettingsNavigatorTest {
         override var channelTabs = false
         override var channelDownloads = false
         override var defaultSiteView: SiteView? = null
+        override var defaultPageZoom = 80
         override var userAgent: String? = null
         override var allowAutoplayMedia = false
         override var adBlockEnabled = true
@@ -350,6 +351,17 @@ class SettingsNavigatorTest {
         navigator.choose(Key.HOME_PAGE, Config.HomePageMode.HOME_PAGE.ordinal)
         navigator.choose(Key.HOME_PAGE_LINKS, Config.HomePageLinksMode.MOST_VISITED.ordinal)
         assertEquals(Config.HomePageLinksMode.MOST_VISITED, store.homePageLinksMode)
+    }
+
+    @Test
+    fun theSizeOfPagesIsForTvs() {
+        navigator(tvUi = false).show(Category.SITES)
+        assertFalse(Key.PAGE_ZOOM in keys())
+        val navigator = navigator(tvUi = true)
+        navigator.show(Category.SITES)
+        assertEquals(SettingsNavigator.PAGE_ZOOMS.indexOf(80), row<Row.Choice>(Key.PAGE_ZOOM).selected)
+        navigator.choose(Key.PAGE_ZOOM, 0)
+        assertEquals(100, store.defaultPageZoom)
     }
 
     @Test

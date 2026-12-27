@@ -40,6 +40,8 @@ data class MediaState(
     val source: String? = null,
     /** Seconds from the start it has loaded, as far as it plays on without waiting; null if unknown (pages) */
     val buffered: Double? = null,
+    /** A video as big as the screen, whether the page is in fullscreen or not */
+    val fills: Boolean = false,
 ) {
     /** The position at [now] (elapsedRealtime), going on while it plays */
     fun positionAt(now: Long): Double {

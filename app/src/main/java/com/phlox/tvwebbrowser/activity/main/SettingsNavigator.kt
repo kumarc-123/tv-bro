@@ -58,7 +58,7 @@ class SettingsNavigator(
         CHANNEL_BOOKMARKS, CHANNEL_BOOKMARKS_SOURCE, CHANNEL_TABS, CHANNEL_DOWNLOADS,
         SITE_VIEW, USER_AGENT, USER_AGENT_STRING, AUTOPLAY, AD_BLOCK, TRACKING_PROTECTION, FILTER_LIST, REGIONAL_LIST, CUSTOM_LIST, UPDATE_LISTS, VIDEO_PLAYER, VIDEO_HINT,
         INTERFACE, THEME, DARKENING, BAR_FOCUS, BAR_LAYOUT, KEEP_SCREEN_ON, MATCH_FRAME_RATE,
-        JUMP_BETWEEN_TARGETS, CURSOR_POINTER, CURSOR_SPEED, CURSOR_ACCELERATION, JOYSTICK, MOUSE_RIGHT_BUTTON, SHORTCUT,
+        JUMP_BETWEEN_TARGETS, PAGE_ZOOM, CURSOR_POINTER, CURSOR_SPEED, CURSOR_ACCELERATION, JOYSTICK, MOUSE_RIGHT_BUTTON, SHORTCUT,
         CLEAR_DATA, ENGINE_DEBUG, HISTORY_RETENTION, ASK_BEFORE_DOWNLOAD, DOWNLOAD_FOLDER, PROXY, PROXY_TYPE, PROXY_HOST, PROXY_PORT, PROXY_USERNAME, PROXY_PASSWORD, DNS, DNS_URL,
         INFO, UPDATE, AUTO_UPDATE, UPDATE_CHANNEL,
         LINK_SOURCE, LINK_SUPPORT, LINK_ICON, LINK_LICENSE, LINK_PRIVACY, NOTICE,
@@ -173,6 +173,8 @@ class SettingsNavigator(
 
         /** null follows the interface */
         var defaultSiteView: SiteView?
+        /** Percent, one of [PAGE_ZOOMS] */
+        var defaultPageZoom: Int
         /** The User-Agent of all sites; null (Auto) follows the site view */
         var userAgent: String?
         var allowAutoplayMedia: Boolean
@@ -432,6 +434,9 @@ class SettingsNavigator(
         const val HOME_PAGE_FOLDER_OWN = 0
         const val HOME_PAGE_FOLDER_CHOSEN = 1
 
+        /** The page zooms offered for all sites, the biggest first */
+        val PAGE_ZOOMS = listOf(100, 90, 80, 67)
+
         /** Positions of the default site views */
         const val SITE_VIEW_AUTO = 0
         const val SITE_VIEW_DESKTOP_OPTION = 1
@@ -586,6 +591,7 @@ class SettingsNavigator(
                 else -> return
             }
             Key.VIDEO_PLAYER -> store.defaultPlayer = FullscreenPlayer.entries[index]
+            Key.PAGE_ZOOM -> store.defaultPageZoom = PAGE_ZOOMS[index]
             Key.SITE_VIEW -> store.defaultSiteView = SITE_VIEW_OPTIONS.getOrNull(index - 1)
             Key.USER_AGENT -> when (index) {
                 USER_AGENT_CUSTOM -> customUserAgentChosen = userAgentOption(store.userAgent) != USER_AGENT_CUSTOM
@@ -1158,8 +1164,12 @@ class SettingsNavigator(
         val siteView = listOf(
             Row.Choice(Key.SITE_VIEW, string(R.string.default_site_view),
                 string(if (tvUi) R.string.settings_site_view_summary_tv else R.string.settings_site_view_summary_phone),
-                siteViewOptions(), siteViewOption(store.defaultSiteView), segmented = false)
-        ) + userAgentRows() + Row.Toggle(Key.AUTOPLAY, string(R.string.settings_autoplay),
+                siteViewOptions(), siteViewOption(store.defaultSiteView), segmented = false),
+            //phones show pages in the width sites make for them
+            if (tvUi) Row.Choice(Key.PAGE_ZOOM, string(R.string.settings_page_zoom), string(R.string.settings_page_zoom_summary),
+                PAGE_ZOOMS.map { context.getString(R.string.zoom_percent, it) }, PAGE_ZOOMS.indexOf(store.defaultPageZoom),
+                segmented = false) else null
+        ).filterNotNull() + userAgentRows() + Row.Toggle(Key.AUTOPLAY, string(R.string.settings_autoplay),
             string(R.string.settings_autoplay_summary), store.allowAutoplayMedia)
         val adBlock = arrayListOf<Row>(Row.Toggle(Key.AD_BLOCK, string(R.string.settings_block_ads),
             string(if (tvUi) R.string.settings_block_ads_summary_tv else R.string.settings_block_ads_summary_phone),
