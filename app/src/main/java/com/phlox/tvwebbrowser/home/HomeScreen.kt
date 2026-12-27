@@ -340,7 +340,7 @@ private fun RowScope.PageKey(
 ) {
     Item(modifier.weight(1f).fillMaxHeight(), KeyShape, HomeColors.Raised, HomeColors.Text, onLongClick = onLongClick,
         onLongClickLabel = stringResource(R.string.edit), onClick = onClick) { colors ->
-        KeyFace(digit, label, colors.ink) { Logo(url, label, loadLogo) }
+        KeyFace(digit, label, colors.ink) { Logo(url, if (digit == 0) SiteNames.hostOf(url) ?: label else label, loadLogo) }
     }
 }
 
@@ -356,10 +356,10 @@ private fun RowScope.EmptyKey(digit: Int, label: String) {
 @Composable
 private fun Logo(url: String, name: String, loadLogo: LogoLoader) {
     val logo by produceState<ImageBitmap?>(null, url) { value = loadLogo(url) }
-    Box(Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(HomeColors.Text), Alignment.Center) {
+    Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(HomeColors.Text), Alignment.Center) {
         val bitmap = logo
         if (bitmap != null) {
-            Image(bitmap, contentDescription = null, Modifier.size(34.dp), contentScale = ContentScale.Fit)
+            Image(bitmap, contentDescription = null, Modifier.size(32.dp), contentScale = ContentScale.Fit)
         } else {
             Label(name.take(1).uppercase(), HomeType.Title, HomeColors.Panel)
         }
@@ -383,7 +383,7 @@ private fun KeyFace(digit: Int, label: String, ink: Color, picture: @Composable 
             picture()
             Label(digit.toString(), HomeType.Digit, ink)
         }
-        Label(label, HomeType.Site, ink)
+        Label(label, HomeType.Site, ink, maxLines = 2)
     }
 }
 
@@ -438,6 +438,6 @@ internal object HomeType {
     val Body = TextStyle(fontFamily = HomeFonts.Text, fontSize = 19.sp, lineHeight = 22.sp)
     val Label = TextStyle(fontFamily = HomeFonts.Text, fontWeight = FontWeight.Medium, fontSize = 18.sp, lineHeight = 20.sp)
     val Caption = TextStyle(fontFamily = HomeFonts.Text, fontSize = 16.sp, lineHeight = 20.sp)
-    val Site = TextStyle(fontFamily = HomeFonts.Text, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 24.sp)
+    val Site = TextStyle(fontFamily = HomeFonts.Text, fontWeight = FontWeight.SemiBold, fontSize = 21.sp, lineHeight = 21.sp)
     val Digit = TextStyle(fontFamily = HomeFonts.Text, fontWeight = FontWeight.Medium, fontSize = 18.sp, lineHeight = 20.sp)
 }
