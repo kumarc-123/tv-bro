@@ -50,7 +50,8 @@ class CursorLayout @JvmOverloads constructor(context: Context, attrs: AttributeS
 
     /** Set by an engine that finds the targets of its pages: the arrows then jump between them */
     var targetFinder: TargetFinder? = null
-    private lateinit var targetNavigator: TargetNavigator
+    /** Null until `init`, where the layout is set to draw */
+    private var targetNavigator: TargetNavigator? = null
     private var targetView: TargetView? = null
 
     init {
@@ -87,7 +88,7 @@ class CursorLayout @JvmOverloads constructor(context: Context, attrs: AttributeS
 
     override fun setWillNotDraw(willNotDraw: Boolean) {
         inputEventsAdapter.resetState()
-        targetNavigator.reset()
+        targetNavigator?.reset()
         super.setWillNotDraw(willNotDraw)
         updateCursorView()
     }
@@ -96,7 +97,7 @@ class CursorLayout @JvmOverloads constructor(context: Context, attrs: AttributeS
         if (willNotDraw()) return super.dispatchKeyEvent(event)
 
         //the keys of the soft keyboard are its own (the adapter lets them go)
-        if (!isSoftwareKeyboardVisible() && targetNavigator.dispatchKeyEvent(event)) return true
+        if (!isSoftwareKeyboardVisible() && targetNavigator?.dispatchKeyEvent(event) == true) return true
         if (inputEventsAdapter.dispatchKeyEvent(event)) {
             return true
         }
