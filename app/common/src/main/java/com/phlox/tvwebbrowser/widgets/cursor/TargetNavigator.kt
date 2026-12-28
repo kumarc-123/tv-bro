@@ -55,15 +55,14 @@ fun interface TargetFinder {
  * The arrows of the remote jump between the targets of the page ([TargetFinder]) instead of moving the cursor over it:
  * the cursor goes to the target at once, so OK clicks it as ever, and a frame around it shows in place of the cursor.
  * Once it is there the page is asked for what is around it ([TargetFinder.look]), so the next press goes there at
- * once, also while the scripts of the page are busy. Where the page can not tell its targets the key goes to [free], the moving cursor, until it is let go. Diagonal keys,
- * hats and sticks always move the cursor.
+ * once, also while the scripts of the page are busy. Where the page can not tell its targets a press moves the cursor by
+ * a step, and the repeats of a held key go to the moving cursor until it is let go. Diagonal keys, hats and sticks always
+ * move the cursor.
  */
 class TargetNavigator(
     private val delegate: CursorDrawerDelegate,
     /** Null while the arrows move the cursor */
     private val finder: () -> TargetFinder?,
-    /** Gives a key to the moving cursor */
-    private val free: (KeyEvent) -> Unit,
 ) {
     companion object {
         /** A page that does not answer (its script runs) lets the cursor move */
@@ -199,14 +198,10 @@ class TargetNavigator(
             }
             Jump.Scrolled -> delegate.leaveTarget()
             Jump.Free -> {
-                val key = held?.takeIf { it.keyCode == direction.keyCode }
-                if (key != null) {
-                    freeKey = key.keyCode
-                    free(key)
-                } else {
-                    val step = delegate.surfaceHeight * FREE_STEP
-                    delegate.moveTo(delegate.cursorPosition.x + direction.x * step, delegate.cursorPosition.y + direction.y * step)
-                }
+                //a step at once, also while the key is still down: the moving cursor starts so slowly that a short press
+                //would move it by a few pixels only. The repeats of a held key move it on
+                delegate.stepBy(direction.x, direction.y, delegate.surfaceHeight * FREE_STEP)
+                if (held?.keyCode == direction.keyCode) freeKey = direction.keyCode
             }
             Jump.None -> {
                 delegate.keepShown()

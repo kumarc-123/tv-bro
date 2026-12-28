@@ -88,21 +88,26 @@
       (s.opacity !== '0' || el.tagName === 'INPUT');
   }
   var pinnedCache = new Map();
-  /** In a header or a bar that stays while the page scrolls; not a dialog, which takes the screen */
+  /**
+   * In a header or a bar that stays while the page scrolls; not a dialog, which takes the screen, and not a list with a
+   * scroll of its own (the videos next to the player of YouTube), whose rows come into view as those of the page do
+   */
   function pinned(el) {
-    var way = [], result = false;
+    var way = [], result = false, list = -1;
     for (var e = el; e; e = parentOf(e)) {
       if (pinnedCache.has(e)) { result = pinnedCache.get(e); break; }
       way.push(e);
-      var p = getComputedStyle(e).position;
+      var s = getComputedStyle(e), p = s.position;
+      if (list < 0 && (s.overflowY === 'auto' || s.overflowY === 'scroll') && e.scrollHeight - e.clientHeight > 40 &&
+          e !== document.body && e !== document.documentElement) list = way.length;
       if (p === 'fixed' || p === 'sticky') {
         var r = e.getBoundingClientRect();
         result = r.height < height * 0.4 || (r.width < width * 0.4 && p === 'fixed');
         break;
       }
     }
-    way.forEach(function (e) { pinnedCache.set(e, result); });
-    return result;
+    way.forEach(function (e, i) { pinnedCache.set(e, result && i >= list); });
+    return pinnedCache.get(el);
   }
   /** The nearest thing around the element that scrolls that way */
   function scrollerOf(el) {
@@ -166,11 +171,15 @@
     }
     if (hand) add(hand);
   }
-  // One of two that are the same to the eye (a button in a link of its size): the outer
+  // One of two that are the same to the eye (a button in a link of its size): the outer. A part of a link or a button
+  // that does nothing of its own (its label) is no stop either
+  var ACTS = 'a[href],button,input,select,textarea,summary,video,audio,iframe,[role=button],[role=menuitem],[role=tab],' +
+    '[role=checkbox],[role=radio],[role=switch],[role=slider],[role=textbox],[role=combobox],[onclick]';
   found = found.filter(function (c) {
-    var area = (c.r.r - c.r.l) * (c.r.b - c.r.t);
+    var area = (c.r.r - c.r.l) * (c.r.b - c.r.t), acts = c.el.matches(ACTS);
     for (var e = parentOf(c.el); e; e = parentOf(e)) {
       if (!known.has(e)) continue;
+      if (!acts && e.matches('a[href],button')) return false;
       var o = rectOf(e);
       if (area > 0.7 * (o.r - o.l) * (o.b - o.t)) return false;
     }
@@ -215,7 +224,13 @@
     //a small frame is a button (a share or a captcha box), a player is not; one that is most of the screen has nothing
     //around it to go to
     var most = (shown.r - shown.l) * (shown.b - shown.t) > 0.6 * width * height;
-    if (most || (!from && !bounds && fr.r - fr.l > 160 && fr.b - fr.t > 100)) return looks ? { near: [null, null, null, null], here: null } : { k: 'free' };
+    if (most || (!from && !bounds && fr.r - fr.l > 160 && fr.b - fr.t > 100)) {
+      if (looks) return { near: [null, null, null, null], here: null };
+      //at the edge of the screen the cursor can not go out of the frame by itself: the page goes on after it
+      var edge = 2 / zoom + 1;
+      if (!(horizontal ? (forward ? x >= width - edge : x <= edge) : (forward ? y >= height - edge : y <= edge))) return { k: 'free' };
+      from = { el: under, r: fr };
+    }
   }
   if (!from) found.forEach(function (c) {
     if (x < c.r.l - 1 || x > c.r.r + 1 || y < c.r.t - 1 || y > c.r.b + 1) return;

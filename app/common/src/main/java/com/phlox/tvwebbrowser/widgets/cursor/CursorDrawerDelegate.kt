@@ -268,6 +268,21 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
     }
 
     /**
+     * Moves the cursor by [step] pixels in the direction ([x], [y]), one press. Against the edge of the screen, where it
+     * can not go on, what is under it scrolls instead.
+     */
+    fun stepBy(x: Int, y: Int, step: Float) {
+        val toX = cursorPosition.x + x * step
+        val toY = cursorPosition.y + y * step
+        moveTo(toX, toY)
+        if (toX == cursorPosition.x && toY == cursorPosition.y || dpadCenterPressed) return
+        val scroll = (surface.height * EDGE_SCROLL).toInt()
+        scroller.scrollBy(x * scroll, y * scroll, cursorPosition, allowScrollHack = true)
+        //one press is one drag
+        scroller.cancelScrollHack()
+    }
+
+    /**
      * Ends everything the page still believes is in flight (the press, the scroll hack, the hover
      * of a mouse) and stops the movement. Called when the cursor is turned off or its [pointerMode]
      * changes: from then on the key up events can no longer reach the cursor, so without this the
@@ -604,6 +619,8 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
     companion object {
         private const val CURSOR_DISAPPEAR_TIMEOUT = 5000
         private const val TARGET_DISAPPEAR_TIMEOUT = 15_000
+        /** What a press against the edge scrolls, of the height of the surface */
+        private const val EDGE_SCROLL = 0.25f
         //100ms more to let underlying view handle long press first
         //idea to let geckoview handle long press first (and receive ContentDelegate.onContextMenu callback)
         //and if it doesn't handle it, then we handle it as long press

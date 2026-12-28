@@ -78,8 +78,7 @@ class CursorLayout @JvmOverloads constructor(context: Context, attrs: AttributeS
         cursorDrawerDelegate.init()
         cursorView = CursorView(context, cursorDrawerDelegate).also { overlay.add(it) }
         targetNavigator = TargetNavigator(cursorDrawerDelegate,
-            finder = { targetFinder?.takeIf { AppContext.provideConfig().jumpBetweenTargets } },
-            free = { inputEventsAdapter.dispatchKeyEvent(it) })
+            finder = { targetFinder?.takeIf { AppContext.provideConfig().jumpBetweenTargets } })
         targetView = TargetView(context, cursorDrawerDelegate).also { overlay.add(it) }
         cursorDrawerDelegate.onCursorChanged = ::updateCursorView
     }

@@ -158,9 +158,12 @@ class TargetNavigatorTest {
     fun overAFrameOfAnotherSiteAHeldKeyMovesTheCursorUntilItIsLetGo() {
         down(KeyEvent.KEYCODE_DPAD_RIGHT)
         answers[0](Jump.Free)
+        val step = cursor.cursorPosition.x
+        assertTrue(step > 100f)
+        down(KeyEvent.KEYCODE_DPAD_RIGHT, repeat = 1)
         pass(320)
         val x = cursor.cursorPosition.x
-        assertTrue(x > 100f)
+        assertTrue(x > step)
         assertTrue(cursor.drawsCursor)
         up(KeyEvent.KEYCODE_DPAD_RIGHT)
         pass(100)
@@ -182,6 +185,39 @@ class TargetNavigatorTest {
         //a late answer is not taken
         answers[0](button)
         assertEquals(y, cursor.cursorPosition.y, 0f)
+    }
+
+    /** The page mostly answers while the key of a tap is still down: that tap moves the cursor as far as any */
+    @Test
+    fun aTapMovesTheCursorByAWholeStepWheneverThePageAnswers() {
+        //the window lays the surface out at its own size first, which puts the cursor in the middle
+        pass(100)
+        cursor.moveTo(100f, 200f)
+        val step = cursor.surfaceHeight * 0.07f
+        down(KeyEvent.KEYCODE_DPAD_DOWN)
+        answers[0](Jump.Free)
+        pass(80)
+        up(KeyEvent.KEYCODE_DPAD_DOWN)
+        pass(300)
+        assertEquals(200f + step, cursor.cursorPosition.y, 0.5f)
+        down(KeyEvent.KEYCODE_DPAD_DOWN)
+        up(KeyEvent.KEYCODE_DPAD_DOWN)
+        answers[1](Jump.Free)
+        assertEquals(200f + 2 * step, cursor.cursorPosition.y, 0.5f)
+    }
+
+    @Test
+    fun aPressAgainstTheEdgeScrolls() {
+        val scrolls = ArrayList<Pair<Int, Int>>()
+        cursor.customScrollCallback = object : CursorDrawerDelegate.CustomScrollCallback {
+            override fun onScroll(scrollX: Int, scrollY: Int): Boolean = scrolls.add(scrollX to scrollY)
+        }
+        cursor.moveTo(100f, 900f)
+        cursor.stepBy(0, 1, 75f)
+        assertEquals(0, scrolls.size)
+        repeat(2) { cursor.stepBy(0, 1, 200f) }
+        assertEquals(listOf(0 to 270, 0 to 270), scrolls)
+        assertEquals(1079f, cursor.cursorPosition.y, 0f)
     }
 
     @Test

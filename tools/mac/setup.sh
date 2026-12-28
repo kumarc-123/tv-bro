@@ -15,8 +15,12 @@ echo "Android asks you to accept its licenses:"
 sdkmanager --licenses
 sdkmanager "platform-tools" "emulator"
 case "$(uname -m)" in arm64) ABI=arm64-v8a ;; *) ABI=x86 ;; esac
-IMAGE="$(sdkmanager --list 2> /dev/null | grep -oE "system-images;android-3[1-6];android-tv;$ABI" | sort -u | tail -1)"
-if [ -n "$IMAGE" ]; then
+# Older versions of sdkmanager write the names with ;, newer ones with /
+IMAGE="$(sdkmanager --list 2> /dev/null | tr '/' ';' | grep -oE "system-images;android-3[1-6];android-tv;$ABI( |$)" | tr -d ' ' | sort -u | tail -1)"
+FREE_GB="$(df -g "$ANDROID_HOME" | awk 'NR == 2 {print $4}')"
+if [ -n "$IMAGE" ] && [ ! -d "$ANDROID_HOME/$(echo "$IMAGE" | tr ';' '/')" ] && [ "$FREE_GB" -lt 20 ]; then
+  echo "The emulator needs about 20 GB of free space, there are $FREE_GB: it is left out. Free some and run this again"
+elif [ -n "$IMAGE" ]; then
   sdkmanager "$IMAGE"
   avdmanager list avd -c | grep -qx "$AVD" || echo no | avdmanager create avd -n "$AVD" -k "$IMAGE" -d tv_1080p
 else
