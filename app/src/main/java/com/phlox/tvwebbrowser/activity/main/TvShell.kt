@@ -80,6 +80,7 @@ import com.phlox.tvwebbrowser.webengine.EngineUiHost
 import com.phlox.tvwebbrowser.webengine.virtualCursor
 import com.phlox.tvwebbrowser.webengine.findInPage
 import com.phlox.tvwebbrowser.webengine.mediaPlayback
+import com.phlox.tvwebbrowser.webengine.MediaPlaybackSupport
 import com.phlox.tvwebbrowser.webengine.MediaState
 import com.phlox.tvwebbrowser.webengine.PageVideosSupport
 import com.phlox.tvwebbrowser.webengine.MediaCommand
@@ -485,8 +486,18 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
         vb.vPlayerScreen.show(video, startPosition, pageMedia, auto, title = state.title, site = state.host)
     }
 
+    /** The page under the built-in player while it sleeps (also when another tab is shown meanwhile) */
+    private var sleepingPage: MediaPlaybackSupport? = null
+
+    private fun wakePage() {
+        sleepingPage?.setPageAsleep(false)
+        sleepingPage = null
+    }
+
     /** The bar closes and the page pauses its media before the player shows */
     private fun coverPageWithPlayer() {
+        //another video of the page opens over the one that played
+        wakePage()
         vb.vVideosPanel.hide()
         hideMenuOverlay()
         //the keys and the seek bar are the player's: before the pause, which would show the bar of the page
@@ -514,6 +525,8 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
         }
 
         override fun onClosed(exit: PlayerScreenView.Exit, position: Double?) {
+            //first of all: it takes its video back
+            wakePage()
             //the activity ends, or the player of the picture-in-picture window takes the place of this one
             if (exit == PlayerScreenView.Exit.CLOSED) return
             if (exit == PlayerScreenView.Exit.PAGE) {
@@ -551,6 +564,8 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
 
         //the intro tells what the player gives: when it plays (not over the error of a video that does not start)
         override fun onFirstFrame() {
+            //not before: a video that does not start goes back to the page at once, which shows through until then
+            sleepingPage = currentEngine?.mediaPlayback?.also { it.setPageAsleep(true) }
             val config = AppContext.provideConfig()
             if (config.builtInPlayerIntroShown >= Config.BUILT_IN_PLAYER_INTRO_TIMES) return
             config.builtInPlayerIntroShown++

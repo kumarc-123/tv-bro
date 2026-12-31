@@ -81,7 +81,7 @@ class WebViewWebEngine(val tab: BrowserTab) : WebEngine, VirtualCursorSupport, S
     /** The page whose renderer died while the tab was shown: the next view shows the page of the crash for it */
     private var lostPage: LostPage? = null
     /** The view is paused (the activity paused, or the tab is not shown) until the tab is shown again */
-    private var paused = false
+    private val sleep = PageSleep { paused -> if (paused) webView?.onPause() else webView?.onResume() }
 
     private class LostPage(val url: String, val crashed: Boolean)
 
@@ -288,13 +288,15 @@ class WebViewWebEngine(val tab: BrowserTab) : WebEngine, VirtualCursorSupport, S
     }
 
     override fun onResume() {
-        paused = false
-        webView?.onResume()
+        sleep.paused = false
     }
 
     override fun onPause() {
-        paused = true
-        webView?.onPause()
+        sleep.paused = true
+    }
+
+    override fun setPageAsleep(asleep: Boolean) {
+        sleep.asleep = asleep
     }
 
     override fun hideFullscreenView() {
@@ -505,7 +507,7 @@ class WebViewWebEngine(val tab: BrowserTab) : WebEngine, VirtualCursorSupport, S
             //the system killed the renderer while the app was away (for memory): as a background tab, the page
             //loads again from the state saved when the activity paused, once it comes back (the core restores
             //the current tab without a view on resume)
-            if (!didCrash && paused) return
+            if (!didCrash && sleep.paused) return
             lostPage = LostPage(url, didCrash)
             callback.onEngineViewLost()
         }

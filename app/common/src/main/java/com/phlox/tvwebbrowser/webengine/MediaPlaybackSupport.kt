@@ -17,6 +17,11 @@ interface MediaPlaybackSupport {
     fun pausePlayback()
     /** Plays the media (the built-in player gives it back) */
     fun resumePlayback()
+    /**
+     * The built-in player covers the page and plays its video: the page sleeps as one in the background does, so its
+     * paused player gives the video decoder back. Awake again before it gets the video back; the page is not reloaded
+     */
+    fun setPageAsleep(asleep: Boolean) {}
 }
 
 data class MediaState(
