@@ -1,57 +1,55 @@
 name: Build the redesign
 
-# Temporary: hands the signing key over, encrypted for its owner
+# A debug APK of the WebView app to try on a TV, from the branches of the redesign
 on:
   push:
-    branches: ['redesign/home']
+    branches: ['redesign/**']
 
 permissions: {}
 
+concurrency:
+  group: redesign-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  key:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 40
+    permissions:
+      contents: read
     steps:
-      - uses: actions/cache/restore@v5
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      # the same signature for each build, so a new one installs over the one before
+      - uses: actions/cache@v5
         with:
           path: ~/.android/debug.keystore
           key: debug-keystore
-          fail-on-cache-miss: true
-      - name: Encrypt
-        run: |
-          cat > cert.pem <<'CERT'
-          -----BEGIN CERTIFICATE-----
-          MIIEojCCAooCCQDc8/8cO+PAkzANBgkqhkiG9w0BAQsFADATMREwDwYDVQQDDAh0
-          cmFuc2ZlcjAeFw0yNjEyMzExMTAxMDZaFw0yNzAxMDIxMTAxMDZaMBMxETAPBgNV
-          BAMMCHRyYW5zZmVyMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAwEFU
-          cY29nagJ6Ee38m+djrJbhr0QLEcZWzynbD8Ovg9Vu+Rm8UempcVxBuMWhL6EG/V/
-          pkpamdtdd/n1v8Zk/IOjbWvGflt9DS23jwmokp5IKXTRvtlUwyEkjGS3z84jPWTm
-          Nr3piuUEDHa4BweKkrfwWak2PpFz5CCIyvXuuEUkiGjWCko5+ydiz0NsidHAnJ+H
-          R18DzrSXnREQmIO4lNNQBnjK4dtVuWGd04ShqMeCgSvNB/gf/AAgh3ZIFvu5/9a2
-          V7vBZF0NUcbLJeXwWhC/AnL8T/kXsM4KCfEOY9QnWpftoe790PuEDREmoKFFQdNh
-          MTAMkOieywDqlMHlJdLTb73UEpsoBIh4x0YVKpCe+Km7D+ZRdk+aSEPs2cX04lKV
-          Ibm1/K48LuQsaT0uth+U8zXGuBbGz0EeOix1eDoC0E5nwiaaFa78mYfb61kaDFT0
-          RemGB6V1JtGLZaR3YwMjILaaFCCBkMegi/uTo2SBXbKHyMv91D1if+9SrsFvQEJI
-          +X+B6S4XHYu7PZbzwpi/9IRmynKlDYqEKcVZfEtKvHrhK3k5Dw+DUp2cujfrZ/IN
-          Liqmd1zpzKjEdMTv8WCIrdunLXbS0An7bHTGGUWHEzwCJDU2ptE4DoTV0cETy63Y
-          XN7IrCv8v8S/dYg0J2aM8ODQib/b36bEelqhJX8CAwEAATANBgkqhkiG9w0BAQsF
-          AAOCAgEAoK7DpHGml+B0vSXrjhQnlVRdX1BF35a/kVKPZp5qhWS+pVc2WhPkz3ru
-          6rJElQpGv7/KbKmNv9LYniGSlqfb+jf3geHhJDglsF0p/jjFuCjNimoOna5+UCPP
-          9+wBDWzAasTRfmKknaRDg4Wg00nhzq/QV8j6dF7QpD+8VFZ+b2MhOYGLPxt7GSeg
-          F6HDBf5gNI7H0e5ooiz73yWgX4oYqpbq35hJoc7Rw5eqgEcjyaINQ6ZcDXt+YrnO
-          2rZvpoEqn9ETRmQS/1ELpop4a9FuafrONp4ux8T509VwWbXOHXaxtSf7OYsn/J+5
-          2HSJ4yFhLRsaSVFFARATkVMj74DGZiZEDQeXUl5KNJgrw+jp+ii8LiN9aZHMK9aZ
-          8RvJuDZa9YpmvVjDBo6ORM8UsFkGpKVK+Rki9VDs+S2tp1RmKIH2VrOIzh6TUD06
-          e4Zsmmqk5vKijFWoFsPFDHdBRBarI10xWKpmCUQvWafGyV9phax6HZooWuH+axk6
-          mmlL5tQmW+3n2uPjeH0/8KN1mHHVULcGDYfy/ImlrnRqb2VwQ2tFHADHJYy+qNsP
-          dNLFcFsrsZHL+DJLD6mnunT++rgMj7H9lktYvBrrafXbBhnCnUbKfQ6JhpLQMBwG
-          hyT8ts4Ydi7uiRpYg7mK5U9f0YYeIB6sc7CPG9VGOqADGoJuqNE=
-          -----END CERTIFICATE-----
-          CERT
-          openssl cms -encrypt -binary -aes-256-cbc -in ~/.android/debug.keystore -outform DER -out key.cms cert.pem
+
+      # not debuggable: Android runs it at full speed
+      - name: Build the APK
+        run: ./gradlew assembleGenericGeckoExcludedDebug -PdebugNotDebuggable
+
       - uses: actions/upload-artifact@v7
         with:
-          name: key
-          path: key.cms
-          retention-days: 1
+          name: tv-apk
+          path: app/build/outputs/apk/genericGeckoExcluded/debug/*.apk
           if-no-files-found: error
+
+      # after the APK: a failing test does not keep it back
+      - name: Run the unit tests
+        run: ./gradlew testGenericGeckoExcludedDebugUnitTest
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: home-screen
+          path: app/build/home-screen
+          if-no-files-found: ignore
