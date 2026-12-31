@@ -20,7 +20,7 @@ class BrowserActionTest {
             "page_down", "direct_navigation", "click", "new_tab", "close_tab", "next_tab", "previous_tab", "play_pause",
             "media_stop", "media_rewind", "media_fast_forward", "clear_browsing_data", "close_app", "site_settings",
             "page_videos", "bookmarks", "downloads", "incognito", "bookmark_page", "history", "send_to_tv",
-            "settings", "switch_profile"), BrowserAction.entries.map { it.id })
+            "settings", "switch_profile", "show_bar", "add_to_home"), BrowserAction.entries.map { it.id })
         BrowserAction.entries.forEach { assertEquals(it, BrowserAction.ofId(it.id)) }
         assertNull(BrowserAction.ofId("unknown"))
     }
@@ -33,7 +33,8 @@ class BrowserActionTest {
             "shortcut_direct_navigation", "shortcut_click", "shortcut_new_tab", "shortcut_close_tab", "shortcut_next_tab",
             "shortcut_previous_tab", "shortcut_play_pause", "shortcut_media_stop", "shortcut_media_rewind",
             "shortcut_media_fast_forward", "shortcut_clear_browsing_data", "shortcut_bookmark_page", "shortcut_bookmarks",
-            "shortcut_history", "shortcut_downloads", "shortcut_incognito", "shortcut_settings", "shortcut_close_app"),
+            "shortcut_history", "shortcut_downloads", "shortcut_incognito", "shortcut_settings", "shortcut_close_app",
+            "shortcut_show_bar"),
             Shortcut.entries.map { it.prefsKey })
         //each shortcut runs the action of its name, and no action has two
         Shortcut.entries.forEach { assertEquals(it.name, it.action.name) }
@@ -49,7 +50,8 @@ class BrowserActionTest {
             BrowserAction.NAVIGATE_HOME to Route.HOME_CLOSING_BAR, BrowserAction.SITE_SETTINGS to Route.SITE_PANEL,
             BrowserAction.PAGE_VIDEOS to Route.VIDEOS_PANEL, BrowserAction.BOOKMARKS to Route.BOOKMARKS_PANEL,
             BrowserAction.DOWNLOADS to Route.DOWNLOADS_PANEL, BrowserAction.BOOKMARK_PAGE to Route.BOOKMARK_PAGE,
-            BrowserAction.HISTORY to Route.HISTORY, BrowserAction.SEND_TO_TV to Route.SEND_SCREEN)
+            BrowserAction.HISTORY to Route.HISTORY, BrowserAction.SEND_TO_TV to Route.SEND_SCREEN,
+            BrowserAction.SHOW_BAR to Route.BAR, BrowserAction.ADD_TO_HOME to Route.ADD_TO_HOME)
         val shellOnly = bar - BrowserAction.NAVIGATE_BACK - BrowserAction.NAVIGATE_HOME
         for (action in BrowserAction.entries) {
             assertEquals(action.id, bar[action] ?: Route.ACTIVITY, TvShell.routeOf(action, ActionOrigin.BAR))

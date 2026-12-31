@@ -262,6 +262,7 @@ function tvBroWatchPageVideos(send, frames) {
         }
     }
 
+    var maybeMasters = 0;
     function onResource(entry) {
         var path = entry.name.split(/[?#]/)[0].toLowerCase();
         var type = entry.contentType;
@@ -273,6 +274,12 @@ function tvBroWatchPageVideos(send, frames) {
                 (entry.initiatorType == 'fetch' || entry.initiatorType == 'xmlhttprequest')) {
             // maybe the manifest of a DASH stream without its extension and type (player-venom): the app reads it
             add(entry.name, false, null, type.toLowerCase());
+        } else if ((entry.initiatorType == 'fetch' || entry.initiatorType == 'xmlhttprequest') && maybeMasters < 4 &&
+                /m3u8|master|playlist|manifest/i.test(entry.name) &&
+                !/\.(ts|m4s|mp4|aac|vtt|srt|key|js|css|json|png|jpe?g|webp|gif|svg|webmanifest)$/.test(path)) {
+            // maybe the playlist of all qualities behind an address of its own (…/playlist?id=5): the app reads it
+            maybeMasters++;
+            add(entry.name, false, null, 'text/xml');
         } else if (entry.initiatorType == 'video') {
             add(entry.name, true, null);
         } else if (isSubtitleFile(entry.name, path) && /^https?:/i.test(entry.name)) {

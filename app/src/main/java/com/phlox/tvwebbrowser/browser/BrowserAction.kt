@@ -52,7 +52,11 @@ enum class BrowserAction(val id: String, @StringRes val titleResId: Int, @Drawab
      * The other profile: the main one (behind the PIN) in the kids profile, the kids one in the main one; shells name it
      * after that profile, this title and icon are those of the main one
      */
-    SWITCH_PROFILE("switch_profile", R.string.profile_main, R.drawable.ic_lock);
+    SWITCH_PROFILE("switch_profile", R.string.profile_main, R.drawable.ic_lock),
+    /** Opens or closes the TV bar; keys only (it is not in the bar itself) */
+    SHOW_BAR("show_bar", R.string.show_bar),
+    /** Puts the main page of the site shown on a number key of the TV home screen */
+    ADD_TO_HOME("add_to_home", R.string.add_to_home, R.drawable.ic_home);
 
     companion object {
         private val byId = entries.associateBy { it.id }

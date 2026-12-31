@@ -38,6 +38,7 @@ class Config(val prefs: SharedPreferences, private val credentialsPrefs: SharedP
         const val HOME_URL_ALIAS = "about:home"
         const val KEEP_SCREEN_ON_KEY = "keep_screen_on"
         const val MATCH_FRAME_RATE_KEY = "match_frame_rate"
+        const val SUBTITLE_SCALE_KEY = "subtitle_scale"
         const val PAGE_VIDEO_HINT_KEY = "page_video_hint"
         const val ASK_BEFORE_DOWNLOAD_KEY = "ask_before_download"
         /** When true, analog stick / hat axes from generic motion events are not translated to DPAD keys. */
@@ -301,6 +302,13 @@ class Config(val prefs: SharedPreferences, private val credentialsPrefs: SharedP
         get() = prefs.getBoolean(MATCH_FRAME_RATE_KEY, false)
         set(value) {
             prefs.edit().putBoolean(MATCH_FRAME_RATE_KEY, value).apply()
+        }
+
+    /** The size of the subtitles of the built-in player, percent of the usual one */
+    var subtitleScale: Int
+        get() = prefs.getInt(SUBTITLE_SCALE_KEY, 100)
+        set(value) {
+            prefs.edit().putInt(SUBTITLE_SCALE_KEY, value).apply()
         }
 
     /** The TV tells about a found video of the page that starts to play in the page (the hint plate) */

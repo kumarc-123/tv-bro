@@ -23,6 +23,8 @@ sealed interface Jump {
     /** What is under the cursor can not be looked into (a frame of another site): it moves freely there */
     data object Free : Jump
     data object None : Jump
+    /** Nothing above, the page is at its top: what the browser has over the page is next */
+    data object Top : Jump
 }
 
 /** Where the remote is on the page */
@@ -191,7 +193,15 @@ class TargetNavigator(
         waiting = null
         lastJump = SystemClock.uptimeMillis()
         //on no target the arrows always do something: a cursor that only shows looks broken
-        when (val way = if (jump == Jump.None && delegate.jumpTarget == null) Jump.Free else jump) {
+        val end = if (jump == Jump.Top) {
+            if (delegate.callback?.onPageTop() == true) {
+                next.clear()
+                held = null
+                return
+            }
+            Jump.None
+        } else jump
+        when (val way = if (end == Jump.None && delegate.jumpTarget == null) Jump.Free else end) {
             is Jump.To -> {
                 delegate.jumpTo(way.x, way.y, way.bounds)
                 lookAround()
@@ -203,7 +213,7 @@ class TargetNavigator(
                 delegate.stepBy(direction.x, direction.y, delegate.surfaceHeight * FREE_STEP)
                 if (held?.keyCode == direction.keyCode) freeKey = direction.keyCode
             }
-            Jump.None -> {
+            Jump.None, Jump.Top -> {
                 delegate.keepShown()
                 lookAround()
             }

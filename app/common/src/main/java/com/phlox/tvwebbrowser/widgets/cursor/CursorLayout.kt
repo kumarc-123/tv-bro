@@ -103,6 +103,11 @@ class CursorLayout @JvmOverloads constructor(context: Context, attrs: AttributeS
         updateCursorView()
     }
 
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (!isInEditMode && !hasWindowFocus) cursorDrawerDelegate.endHover()
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (willNotDraw()) return super.dispatchKeyEvent(event)
 

@@ -112,6 +112,8 @@ class TabUiHost(
         /** Holds the engine views; menus of links are anchored in it */
         val tabsContainer: ViewGroup
         fun startVoiceSearch()
+        /** Up from the top of the page: the bar opens where the look has one there; false else */
+        fun onPageTop(): Boolean
         fun openInNewTabAfterCurrent(url: String)
         fun showContextMenu(
             tab: BrowserTab, uiHost: EngineUiHost, cursorDrawer: CursorDrawerDelegate,
@@ -233,6 +235,8 @@ class TabUiHost(
     }
 
     override fun onPageScrolled(scrollY: Int, dy: Int) = screen.onPageScrolled(scrollY, dy)
+
+    override fun onPageTop(): Boolean = screen.onPageTop()
 
     override fun onExitFullscreen() {
         if (!config.keepScreenOn) {

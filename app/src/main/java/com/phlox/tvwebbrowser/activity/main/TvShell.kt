@@ -59,11 +59,14 @@ import com.phlox.tvwebbrowser.browser.CurrentTabState
 import com.phlox.tvwebbrowser.databinding.ActivityMainBinding
 import com.phlox.tvwebbrowser.home.HomeActions
 import com.phlox.tvwebbrowser.home.HomeSite
+import com.phlox.tvwebbrowser.home.HomeState
+import com.phlox.tvwebbrowser.home.SiteNames
 import com.phlox.tvwebbrowser.home.TvHome
 import com.phlox.tvwebbrowser.home.WatchRecorder
 import com.phlox.tvwebbrowser.home.WatchedVideo
 import com.phlox.tvwebbrowser.model.BrowserTab
 import com.phlox.tvwebbrowser.model.Download
+import com.phlox.tvwebbrowser.model.HomePageLink
 import com.phlox.tvwebbrowser.send.CloudInbox
 import com.phlox.tvwebbrowser.send.LocalSendPage
 import com.phlox.tvwebbrowser.send.SendRules
@@ -122,6 +125,8 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
             BrowserAction.BOOKMARK_PAGE -> Route.BOOKMARK_PAGE
             BrowserAction.HISTORY -> Route.HISTORY
             BrowserAction.SEND_TO_TV -> Route.SEND_SCREEN
+            BrowserAction.SHOW_BAR -> Route.BAR
+            BrowserAction.ADD_TO_HOME -> Route.ADD_TO_HOME
             else -> Route.ACTIVITY
         }
     }
@@ -136,7 +141,11 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
         SITE_PANEL, VIDEOS_PANEL, BOOKMARKS_PANEL, DOWNLOADS_PANEL,
         /** Adds the page to the bookmarks, or opens the form of its bookmark */
         BOOKMARK_PAGE,
-        HISTORY, SEND_SCREEN
+        HISTORY, SEND_SCREEN,
+        /** Opens or closes the bar */
+        BAR,
+        /** The site of the page goes to a number key of the home screen */
+        ADD_TO_HOME
     }
 
     private val activity = host.activity
@@ -313,7 +322,7 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
         when (routeOf(action, origin)) {
             Route.ACTIVITY -> return false
             //the bar stays open: the page under it is updated when it finishes loading; a dimmed Back does nothing
-            //(Back of the remote opens and closes the bar)
+            //(Back of the remote closes the bar)
             Route.BACK_IN_PLACE -> controller.goBack()
             Route.HOME_CLOSING_BAR -> goHome()
             Route.SITE_PANEL -> inBar { showSitePanel() }
@@ -322,7 +331,11 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
             Route.DOWNLOADS_PANEL -> inBar { showDownloads() }
             Route.BOOKMARK_PAGE -> BookmarksNavigator.PageInfo.of(controller.currentTab.value)?.let { bookmarkPage(it) }
             Route.HISTORY -> showHistory()
+            Route.ADD_TO_HOME -> controller.currentTab.value?.url?.let { addSiteToHome(it) }
             Route.SEND_SCREEN -> showSendScreen()
+            //not under the screens and the player
+            Route.BAR -> if (listOf(vb.vDownloadsScreen, vb.vHistoryScreen, vb.vSendScreen, vb.vSettingsScreen,
+                    vb.vPlayerScreen).none { it.isVisible }) toggleMenu()
         }
         return true
     }
@@ -689,6 +702,10 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
         val state = controller.currentTabState.value
         return when (action) {
             BrowserAction.BOOKMARK_PAGE -> BookmarksNavigator.PageInfo.of(tab) != null
+            BrowserAction.ADD_TO_HOME -> BookmarksNavigator.PageInfo.of(tab)?.let { SiteNames.mainPageOf(it.url) } != null &&
+                    AppContext.provideConfig().run {
+                        homePageMode == Config.HomePageMode.HOME_PAGE && homePageLinksMode == Config.HomePageLinksMode.BOOKMARKS
+                    }
             BrowserAction.DIRECT_NAVIGATION -> tab?.takeIf { it.isWebEngineCreated }?.webEngine?.virtualCursor != null
             BrowserAction.NAVIGATE_BACK -> state.canGoBack
             BrowserAction.NAVIGATE_FORWARD -> state.canGoForward
@@ -724,6 +741,35 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
                 vb.vBookmarksPanel.addPage(page)
             }
         }
+    }
+
+    /**
+     * Puts the main page of the site of [url] on a number key of the home screen (a toast tells which); when all are taken
+     * the user picks the site it takes the place of
+     */
+    private fun addSiteToHome(url: String) {
+        val links = controller.homePageLinks
+        val site = SiteNames.hostOf(url) ?: return
+        fun add(replace: HomePageLink?) {
+            lifecycleScope.launch {
+                if (links.links.value.isEmpty()) links.load()
+                val key = links.addSite(url, replace)
+                if (key != null) {
+                    showMessage(R.drawable.ic_home, activity.getString(
+                        if (key.wasThere) R.string.home_site_there else R.string.home_site_added, site, key.digit))
+                } else if (replace == null) {
+                    val sites = links.keySites()
+                    if (sites.size < HomeState.MAX_SITES) return@launch
+                    val rows = sites.mapIndexed { i, link -> "${i + 1}   ${SiteNames.nameOf(link.title, link.url)}" }
+                    AlertDialog.Builder(activity)
+                        .setTitle(activity.getString(R.string.home_replace_site, site))
+                        .setItems(rows.toTypedArray()) { _, which -> add(sites[which]) }
+                        .setNegativeButton(R.string.cancel, null)
+                        .show()
+                }
+            }
+        }
+        add(null)
     }
 
     private val bookmarksCallback = object : BookmarksNavigator.ShellCallback {
@@ -1227,6 +1273,8 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
 
         override fun editSite(site: HomeSite) = host.editHomePageBookmark(site.place)
 
+        override fun addSiteOf(url: String) = addSiteToHome(url)
+
         override fun bookmarks() = onAction(BrowserAction.BOOKMARKS)
 
         override fun history() = onAction(BrowserAction.HISTORY)
@@ -1672,9 +1720,15 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
         }
     }
 
-    /** Lowest priority: Back on the remote opens and closes the bar */
+    /**
+     * Lowest priority: Back closes the bar; on a page it goes back ([BrowserController.leavePage]), and with nothing to
+     * go back to, or on the home screen, it opens the bar (a long Back opens it from any page, [BrowserAction.SHOW_BAR])
+     */
     private val menuBackCallback = object : OnBackPressedCallback(true) {
-        override fun handleOnBackPressed() = toggleMenu()
+        override fun handleOnBackPressed() {
+            if (vb.rlActionBar.isInvisible && !home.isShown && controller.leavePage()) return
+            toggleMenu()
+        }
     }
 
     /** Highest priority: leaves the direct navigation or the grab mode of the cursor */
@@ -1693,8 +1747,8 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
     private val backCallbacks = ArrayList<OnBackPressedCallback>()
 
     /**
-     * While Back opens or closes the bar, its address not edited; the plate of the hint only shows over the page, and the direct navigation
-     * mode (not the grab mode) stays while the user goes through the pages
+     * While Back goes to the page or the bar, the address not edited; the plate of the hint only shows over
+     * the page, and the direct navigation mode (not the grab mode) stays
      */
     override fun takesLongBack(): Boolean = !vb.vActionBar.isEditingAddress() && backCallbacks.filter { it.isEnabled }.all {
         it === menuBackCallback || it === pageVideoHint.backCallback ||

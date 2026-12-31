@@ -128,7 +128,7 @@ class ShortcutKeyDialogTest {
 
     @Test
     fun longBackOfNoActionIsAddedAndItsReleaseClosesTheDialog() {
-        mgr.save(Shortcut.NAVIGATE_BACK, emptyList())
+        mgr.save(Shortcut.SHOW_BAR, emptyList())
         holdBack()
         assertTrue(dialog.isShowing)
         assertTrue(KeyBinding.LONG_BACK in mgr.bindingsOf(Shortcut.REFRESH_PAGE))
@@ -140,7 +140,7 @@ class ShortcutKeyDialogTest {
     fun longBackOfAnotherActionIsAddedWhenPressedAgain() {
         longPressBack()
         assertTrue(dialog.isShowing)
-        assertEquals(Shortcut.NAVIGATE_BACK, mgr.shortcutOf(KeyBinding.LONG_BACK))
+        assertEquals(Shortcut.SHOW_BAR, mgr.shortcutOf(KeyBinding.LONG_BACK))
         longPressBack()
         assertFalse(dialog.isShowing)
         assertEquals(Shortcut.REFRESH_PAGE, mgr.shortcutOf(KeyBinding.LONG_BACK))
@@ -152,7 +152,7 @@ class ShortcutKeyDialogTest {
         sendBack(KeyEvent.ACTION_DOWN)
         sendBack(KeyEvent.ACTION_UP)
         assertFalse(dialog.isShowing)
-        assertEquals(Shortcut.NAVIGATE_BACK, mgr.shortcutOf(KeyBinding.LONG_BACK))
+        assertEquals(Shortcut.SHOW_BAR, mgr.shortcutOf(KeyBinding.LONG_BACK))
     }
 
     /** Where the system tells the release of BACK, it comes first and the UP comes canceled */
@@ -166,7 +166,7 @@ class ShortcutKeyDialogTest {
 
     @Test
     fun backMadeOfAButtonOfAControllerIsNotAdded() {
-        mgr.save(Shortcut.NAVIGATE_BACK, emptyList())
+        mgr.save(Shortcut.SHOW_BAR, emptyList())
         holdBack(flags = KeyEvent.FLAG_FALLBACK)
         sendBack(KeyEvent.ACTION_UP, held = 1000, flags = KeyEvent.FLAG_FALLBACK)
         assertFalse(dialog.isShowing)

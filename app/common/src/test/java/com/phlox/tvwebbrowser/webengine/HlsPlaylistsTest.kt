@@ -52,6 +52,48 @@ class HlsPlaylistsTest {
         assertEquals(emptyList<PageVideo>(), list.unclearStreams())
     }
 
+    /** The page played a small quality first, and the playlist of all of them was not seen as one */
+    @Test
+    fun aSmallQualityDoesNotHideTheOthers() {
+        val small = PageVideo("https://a.com/x/v_540p.m3u8", Kind.HLS)
+        val big = PageVideo("https://a.com/x/v_1080p.m3u8", Kind.HLS)
+        val ad = PageVideo("https://a.com/x/ad_2160p.m3u8", Kind.HLS)
+        val playlists = mutableMapOf<String, HlsPlaylist>()
+        val list = PageVideoList<String>(playlists = { playlists[it] })
+        list.onFrameVideos("f", listOf(small, big, ad))
+        assertEquals(listOf(small), list.videosOf("f"))
+        assertEquals(listOf(small), list.unclearStreams())
+        playlists[small.url] = HlsPlaylist.Media(3000.0, ended = true)
+        assertEquals(listOf(small, big, ad), list.unclearStreams())
+        playlists[big.url] = HlsPlaylist.Media(3000.5, ended = true)
+        playlists[ad.url] = HlsPlaylist.Media(20.0, ended = true)
+        assertEquals(listOf(big), list.videosOf("f"))
+        //the first one was the master after all
+        playlists[small.url] = HlsPlaylist.Master(setOf(big.url))
+        assertEquals(listOf(small, ad).map { it.url }.first(), list.videosOf("f").first().url)
+    }
+
+    /** …/playlist?id=5, fetched by the page without a type that tells what it is */
+    @Test
+    fun aMasterBehindAnyAddressIsTheStream() {
+        val hidden = PageVideo("https://api.com/playlist?id=5", Kind.XML)
+        val quality = PageVideo("https://cdn.com/540/index.m3u8", Kind.HLS)
+        val playlists = mutableMapOf<String, HlsPlaylist>()
+        val list = PageVideoList<String>(playlists = { playlists[it] })
+        list.onFrameVideos("f", listOf(hidden, quality))
+        assertEquals(listOf(quality), list.videosOf("f"))
+        assertEquals(listOf(hidden), list.unclearStreams())
+        playlists[hidden.url] = HlsPlaylist.Master(setOf(quality.url))
+        assertEquals(listOf(hidden.copy(kind = Kind.HLS)), list.videosOf("f"))
+    }
+
+    @Test
+    fun ofQualitiesInFoldersOfTheirOwnTheBestIsPlayed() {
+        val streams = listOf(360, 1080, 720).map { PageVideo("https://a.com/$it/index.m3u8", Kind.HLS) }
+        val playlists = streams.associate { it.url to HlsPlaylist.Media(3000.0, ended = true) }
+        assertEquals(streams[1], PageVideoMatch.of(MediaSource(null, true), streams, 3000.0, playlists::get).video)
+    }
+
     @Test
     fun theDurationOfTheMediaTellsTheStreamItPlays() {
         val film = PageVideo("https://a.com/film/master.m3u8", Kind.HLS)

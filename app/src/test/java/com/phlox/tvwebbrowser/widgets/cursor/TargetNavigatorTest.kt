@@ -120,6 +120,27 @@ class TargetNavigatorTest {
     }
 
     @Test
+    fun upFromTheTopOfThePageGoesToTheBar() {
+        var tops = 0
+        cursor.callback = object : CursorDrawerDelegate.Callback {
+            override fun onLongPress(x: Int, y: Int) {}
+            override fun onPageTop(): Boolean = tops++ == 0
+        }
+        assertEquals(Jump.Top, PageTargets.parse("""{"k":"top"}"""))
+        down(KeyEvent.KEYCODE_DPAD_RIGHT)
+        answers[0](button)
+        up(KeyEvent.KEYCODE_DPAD_RIGHT)
+        down(KeyEvent.KEYCODE_DPAD_UP)
+        answers[1](Jump.Top)
+        assertEquals(1, tops)
+        //one that does nothing leaves the remote where it is
+        down(KeyEvent.KEYCODE_DPAD_UP)
+        answers[2](Jump.Top)
+        assertEquals(2, tops)
+        assertTrue(cursor.drawsTarget)
+    }
+
+    @Test
     fun theFrameFollowsATargetThatMoved() {
         val moved = Jump.To(300f, 260f, RectF(250f, 240f, 350f, 280f))
         surroundings = Surroundings(emptyMap(), moved)

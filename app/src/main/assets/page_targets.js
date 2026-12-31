@@ -1,4 +1,6 @@
 /*
+ * Also the script of the frames of other sites (webview_media.js, tvBroPageTargets), which the top one can not see into:
+ * players mostly.
  * Finds what the remote goes to next when its arrows jump between the buttons, links and fields of the page
  * (PageTargets.kt). An expression, evaluated in the top frame at each press: a function of the direction (0 left,
  * 1 up, 2 right, 3 down), the cursor (pixels of the view), the size of the view, whether the key is held and the
@@ -6,13 +8,21 @@
  * user went inside what is under the cursor with OK), which gives
  *  {k: "to", x, y, l, t, r, b}: the point to click and the edges of the target, pixels of the view;
  *  {k: "scroll"}: nothing near that way, the page was scrolled instead;
- *  {k: "free"}: the user went into a frame of another site, whose contents can not be seen: it moves freely there;
- *  {k: "none"}: nothing that way from the target the remote is on.
+ *  {k: "frame"}: the remote is on a frame of another site: the script of that frame was asked (a message with way.id) and
+ *   answers itself, over its own channel to the app, in pixels of the view of the top frame; with way.leave (nothing there
+ *   that way, or no answer) the search goes on after the frame;
+ *  {k: "again"}: (in a frame) the target is out of the screen and scrolls into view: ask again soon;
+ *  {k: "free"}: nothing to go to, the cursor moves by itself;
+ *  {k: "none"}: nothing that way from the target the remote is on;
+ *  {k: "top"}: nothing above it and the page is at its top (a press, not a held key): the bar is there.
+ * way: {id, leave} from the app; in a frame also {inner: true, shown: [l, t, r, b]}, the part of it on the screen, and {ox, oy},
+ * where it is in the view. Players hide their buttons while the mouse stands still: a press moves it for the page first.
  * With the direction -1 it only looks, before a key is pressed, and scrolls nothing: {near: [the answer of each
  * direction, null where a press has to ask], here: the target the remote is on as it is now, or null}.
  */
-(function (dir, viewX, viewY, viewWidth, viewHeight, repeat, bounds) {
+(function (dir, viewX, viewY, viewWidth, viewHeight, repeat, bounds, way) {
   'use strict';
+  way = way || {};
   var TARGETS = 'a[href],area[href],button,input:not([type=hidden]),select,textarea,summary,video,audio[controls],iframe,' +
     '[role=button],[role=link],[role=tab],[role=menuitem],[role=menuitemradio],[role=menuitemcheckbox],[role=option],' +
     '[role=checkbox],[role=radio],[role=switch],[role=slider],[role=textbox],[role=combobox],[contenteditable=""],' +
@@ -77,6 +87,21 @@
       doc = next;
     }
   }
+  /** The buttons of a player come back when the mouse moves over it */
+  function wakePlayer() {
+    var film = Array.prototype.some.call(document.querySelectorAll('video'), function (v) {
+      var r = v.getBoundingClientRect();
+      return r.width > 160 && r.height > 100 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    });
+    var el = film && document.elementFromPoint(x, y);
+    if (!el || el.tagName === 'IFRAME') return;
+    ['pointermove', 'mousemove'].forEach(function (type) {
+      var Type = type === 'pointermove' ? window.PointerEvent : window.MouseEvent;
+      if (Type) el.dispatchEvent(new Type(type, { bubbles: true, cancelable: true, composed: true, view: window,
+        clientX: x, clientY: y, movementX: 1, movementY: 1, pointerType: 'mouse', pointerId: 1, isPrimary: true }));
+    });
+  }
+  if (!looks) wakePlayer();
   function isInside(el, ancestor) {
     for (; el; el = parentOf(el)) if (el === ancestor) return true;
     return false;
@@ -112,8 +137,11 @@
   /** The nearest thing around the element that scrolls that way */
   function scrollerOf(el) {
     var root = document.scrollingElement || document.documentElement;
+    //the page is behind what is in fullscreen
+    if (document.fullscreenElement) root = null;
     for (var e = el; e; e = parentOf(e)) {
       if (e === root || e === document.body || e === document.documentElement) break;
+      if (e === document.fullscreenElement) return null;
       var room = horizontal ? e.scrollWidth - e.clientWidth : e.scrollHeight - e.clientHeight;
       if (room < 8) continue;
       var s = getComputedStyle(e), flow = horizontal ? s.overflowX : s.overflowY;
@@ -121,7 +149,7 @@
       var now = Math.abs(horizontal ? e.scrollLeft : e.scrollTop);
       if (forward ? now < room - 2 : now > 2) return e;
     }
-    if (horizontal) return null;
+    if (horizontal || !root) return null;
     var pageRoom = root.scrollHeight - height;
     if (getComputedStyle(document.documentElement).overflowY === 'hidden' ||
         getComputedStyle(document.body).overflowY === 'hidden') return null;
@@ -200,17 +228,49 @@
     }
     return null;
   }
-  function result(point, r) {
+  function result(point, r, el) {
+    //in a frame: a target outside of the part of it that shows
+    var shown = way.shown;
+    if (shown && el && (point.x * zoom < shown[0] || point.x * zoom > shown[2] || point.y * zoom < shown[1] || point.y * zoom > shown[3])) {
+      el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      return { k: 'again' };
+    }
     function vx(v) { return Math.round((v - panX) * zoom); }
     function vy(v) { return Math.round((v - panY) * zoom); }
     return { k: 'to', x: vx(point.x), y: vy(point.y), l: vx(r.l), t: vy(r.t), r: vx(r.r), b: vy(r.b) };
   }
 
+  /** The script in the frame looks there from the same place, in its own pixels (see webview_media.js) */
+  function askFrame(frame, r) {
+    //where the remote is in it stays the same when it scrolls
+    var atX = r.l + frame.clientLeft, atY = r.t + frame.clientTop;
+    function inX(v) { return Math.round((v - atX) * zoom); }
+    function inY(v) { return Math.round((v - atY) * zoom); }
+    //a player that is cut by the edge of the screen comes into view whole, with its buttons
+    if (!way.inner && (r.t < 0 || r.b > height) && r.b - r.t <= height && !document.fullscreenElement) {
+      frame.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      r = rectOf(frame);
+    }
+    var shown = clip(r), left = r.l + frame.clientLeft, top = r.t + frame.clientTop;
+    function px(v) { return Math.round((v - left) * zoom); }
+    function py(v) { return Math.round((v - top) * zoom); }
+    var part = way.shown || [0, 0, viewWidth, viewHeight];
+    var message = {
+      id: way.id, dir: dir, repeat: repeat, w: frame.clientWidth * zoom, h: frame.clientHeight * zoom, x: inX(x), y: inY(y),
+      shown: [Math.max(px(shown.l), px(part[0] / zoom + panX)), Math.max(py(shown.t), py(part[1] / zoom + panY)),
+        Math.min(px(shown.r), px(part[2] / zoom + panX)), Math.min(py(shown.b), py(part[3] / zoom + panY))],
+      ox: (way.ox || 0) + Math.round((left - panX) * zoom), oy: (way.oy || 0) + Math.round((top - panY) * zoom),
+      bounds: bounds && bounds.length ? [inX(near[0]), inY(near[1]), inX(near[2]), inY(near[3])] : bounds
+    };
+    frame.contentWindow.postMessage('tvbro-targets:' + JSON.stringify(message), '*');
+  }
+
   // Where the remote is: the target it jumped to, whatever the page shows over it since then (a preview, a menu);
   // else the smallest one under the cursor
   var under = at(x, y), from = null, fromArea = Infinity;
-  if (bounds) {
-    var near = [bounds[0] / zoom + panX, bounds[1] / zoom + panY, bounds[2] / zoom + panX, bounds[3] / zoom + panY];
+  var near = null;
+  if (bounds && bounds.length) {
+    near = [bounds[0] / zoom + panX, bounds[1] / zoom + panY, bounds[2] / zoom + panX, bounds[3] / zoom + panY];
     var off = 9;
     found.forEach(function (c) {
       var r = clip(c.r);
@@ -224,11 +284,16 @@
     //a small frame is a button (a share or a captcha box), a player is not; one that is most of the screen has nothing
     //around it to go to
     var most = (shown.r - shown.l) * (shown.b - shown.t) > 0.6 * width * height;
-    if (most || (!from && !bounds && fr.r - fr.l > 160 && fr.b - fr.t > 100)) {
+    if (most || (fr.r - fr.l > 160 && fr.b - fr.t > 100)) {
       if (looks) return { near: [null, null, null, null], here: null };
       //at the edge of the screen the cursor can not go out of the frame by itself: the page goes on after it
       var edge = 2 / zoom + 1;
-      if (!(horizontal ? (forward ? x >= width - edge : x <= edge) : (forward ? y >= height - edge : y <= edge))) return { k: 'free' };
+      var atEdge = horizontal ? (forward ? x >= width - edge : x <= edge) : (forward ? y >= height - edge : y <= edge);
+      if (!way.leave && way.id && !(atEdge && !bounds)) {
+        askFrame(under, fr);
+        return { k: 'frame' };
+      }
+      if (!way.leave && !atEdge) return { k: 'free' };
       from = { el: under, r: fr };
     }
   }
@@ -238,8 +303,11 @@
     if (size < fromArea && isInside(under, c.el)) { from = c; fromArea = size; }
   });
   //a big thing with buttons of its own (a card, a player under its controls): they are reached from its middle
+  //(players lay theirs over the video, not into it)
+  var film = from && from.el.tagName === 'VIDEO' && clip(from.r);
   var holds = from && found.some(function (c) {
-    return c !== from && isInside(c.el, from.el) && !(x >= c.r.l && x <= c.r.r && y >= c.r.t && y <= c.r.b);
+    var over = film && c.r.l >= film.l - 4 && c.r.t >= film.t - 4 && c.r.r <= film.r + 4 && c.r.b <= film.b + 4 && onScreen(c.r);
+    return c !== from && (over || isInside(c.el, from.el)) && !(x >= c.r.l && x <= c.r.r && y >= c.r.t && y <= c.r.b);
   });
   var fromPinned = !!under && pinned(from ? from.el : under);
 
@@ -292,6 +360,8 @@
       }
       var margin = horizontal ? 0 : height * 0.12, tall = r.b - r.t > height * 0.6;
       var cut = horizontal ? r.l < 0 || r.r > width : forward ? r.b > height - margin : r.t < margin;
+      //a frame that does not scroll by itself: scrolling into view would move the page around it (way.shown does where needed)
+      if (way.inner && !scroller) cut = false;
       if (cut && !pinned(c.el) && !(tall && onScreen(r) && Math.min(r.b, height) - Math.max(r.t, 0) > height * 0.4)) {
         if (!onScreen(r) && !scroller && !horizontal) continue;
         if (looks) return null;
@@ -302,7 +372,7 @@
       r = clip(r);
       if (r.r - r.l < 4 || r.b - r.t < 4) continue;
       var point = pointOf(c.el, r);
-      if (point) return result(point, r);
+      if (point) return result(point, r, c.el);
     }
     if (scroller) {
       if (looks) return null;
@@ -318,7 +388,7 @@
         scroller.scrollBy({ left: horizontal ? by : 0, top: horizontal ? 0 : by, behavior: 'instant' });
         for (var i = 0; i < lands.length; i++) {
           var l = rectOf(lands[i].el), to = onScreen(l) && pointOf(lands[i].el, clip(l));
-          if (to) return result(to, clip(l));
+          if (to) return result(to, clip(l), lands[i].el);
         }
         return { k: 'scroll' };
       }
@@ -327,7 +397,12 @@
     }
     if (looks) return null;
     //the remote is on nothing, or on a frame with nothing beyond it: the cursor moves, so it never stands still
-    return { k: from && !foreign ? 'none' : 'free' };
+    //(in a frame with buttons there is just nothing that way: the page goes on after the frame)
+    if (way.inner) return { k: found.some(function (c) {
+      return c.el.tagName !== 'VIDEO' && (c.r.r - c.r.l) * (c.r.b - c.r.t) < 0.6 * width * height;
+    }) ? 'none' : 'free' };
+    if (dir === 1 && !repeat && !document.fullscreenElement && (from || y < 4)) return { k: 'top' };
+    return { k: from && (!foreign || way.leave) ? 'none' : 'free' };
   }
 
   if (!looks) return go();

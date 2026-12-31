@@ -378,6 +378,8 @@ class WebViewWebEngine(val tab: BrowserTab) : WebEngine, VirtualCursorSupport, S
         (cursorLayout.parent as? ViewGroup)?.removeView(cursorLayout)
         parent.removeAllViews()
         parent.addView(cursorLayout)
+        //after a start nothing has the focus: the system would spend the first key of the remote on giving it
+        if (parent.rootView.findFocus() == null) webView?.requestFocus()
         onResume()
     }
 
@@ -419,7 +421,7 @@ class WebViewWebEngine(val tab: BrowserTab) : WebEngine, VirtualCursorSupport, S
 
     override fun onLongPress(x: Int, y: Int) {
         webView?.let {
-            it.evaluateJavascript(Scripts.LONG_PRESS_SCRIPT) { href ->
+            it.evaluateJavascript(Scripts.longPress(x, y, it.width)) { href ->
                 val linkUrl = if (href == "null") null else href
                 webViewCallback.onContextMenu(
                     it.currentOriginalUrl.toString(),
@@ -428,6 +430,8 @@ class WebViewWebEngine(val tab: BrowserTab) : WebEngine, VirtualCursorSupport, S
             }
         }
     }
+
+    override fun onPageTop(): Boolean = callback?.onPageTop() ?: false
 
     override fun isVirtualCursorMode(): Boolean {
         return cursorLayout?.cursorEnabled ?: true

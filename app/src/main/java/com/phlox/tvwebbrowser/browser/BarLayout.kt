@@ -67,8 +67,8 @@ data class BarLayout(
             closeButton = true,
             start = listOf(NAVIGATE_BACK, NAVIGATE_FORWARD, REFRESH_PAGE),
             end = listOf(PAGE_VIDEOS, BOOKMARKS, DOWNLOADS, INCOGNITO),
-            //the rows of older versions; the other actions are offered by the editor (not shown by default)
-            menu = listOf(FIND_IN_PAGE, HISTORY, SEND_TO_TV, SETTINGS, SWITCH_PROFILE)
+            //first the way to the keys of the home screen, then the rows of older versions; the other actions are offered by the editor (not shown by default)
+            menu = listOf(ADD_TO_HOME, FIND_IN_PAGE, HISTORY, SEND_TO_TV, SETTINGS, SWITCH_PROFILE)
         )
 
         /**
@@ -87,10 +87,11 @@ data class BarLayout(
 
         /**
          * Whether the [action] can be placed at all: Stop is Refresh while a page loads; the site button and the
-         * mic are parts of the address; Click acts on the page the bar covers (a key only)
+         * mic are parts of the address; Click acts on the page the bar covers (a key only), Show the bar opens the bar
          */
         fun canBePlaced(action: BrowserAction): Boolean =
-            action != STOP_LOADING && action != SITE_SETTINGS && action != VOICE_SEARCH && action != CLICK
+            action != STOP_LOADING && action != SITE_SETTINGS && action != VOICE_SEARCH && action != CLICK &&
+                    action != SHOW_BAR
 
         /** A button needs an icon; actions without one are rows of ⋮ (or keys) only */
         fun canBeButton(action: BrowserAction): Boolean = action.icon != 0 && canBePlaced(action)

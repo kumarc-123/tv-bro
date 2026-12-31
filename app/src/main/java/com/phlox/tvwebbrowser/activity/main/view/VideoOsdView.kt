@@ -83,7 +83,10 @@ class VideoOsdView @JvmOverloads constructor(context: Context, attrs: AttributeS
         val target = osd.seekTarget
         val delta = osd.seekDelta?.takeIf { abs(it) >= 0.5 }
         vb.ivState.setImageResource(when {
-            target != null && delta != null -> if (delta < 0) R.drawable.ic_fast_rewind else R.drawable.ic_fast_forward
+            target != null && delta != null -> when {
+                osd.seekHeld -> if (delta < 0) R.drawable.ic_fast_rewind else R.drawable.ic_fast_forward
+                else -> if (delta < 0) R.drawable.ic_replay_10 else R.drawable.ic_forward_10
+            }
             media.playing -> R.drawable.ic_pause
             else -> R.drawable.ic_play
         })

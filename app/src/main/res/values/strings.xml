@@ -358,8 +358,6 @@
     <string name="page_video_hint">Watch in Nodi player</string>
     <!-- the name of the Back key of the remote, drawn on a key cap -->
     <string name="key_back">Back</string>
-    <string name="key_down" translatable="false">↓</string>
-    <string name="key_up" translatable="false">↑</string>
     <string name="playing_on_page">Playing on the page</string>
     <string name="settings_match_frame_rate">Match the frame rate of videos</string>
     <string name="settings_match_frame_rate_summary">Nodi player switches the TV to the frame rate of the video, so that it plays smoothly. The screen goes black for a moment when it switches.</string>
@@ -368,6 +366,7 @@
     <string name="player_audio">Audio</string>
     <string name="player_subtitles">Subtitles</string>
     <string name="player_speed">Speed</string>
+    <string name="player_subtitle_size">Subtitle size</string>
     <string name="player_auto">Auto</string>
     <string name="player_off">Off</string>
     <!-- the repeat of the video in the video settings of the built-in player -->
@@ -684,6 +683,7 @@
     <string name="toggle_direct_navigation">Toggle direct navigation</string>
     <string name="direct_navigation_on">Direct navigation on</string>
     <string name="direct_navigation_off">Direct navigation off</string>
+    <string name="show_bar">Show the address bar</string>
     <string name="click_at_cursor">Click at the cursor</string>
     <string name="settings_keys_default">Default</string>
     <string name="settings_keys_max_d">An action has up to %d keys: a new one replaces the oldest</string>
@@ -872,6 +872,16 @@
     <string name="home_opening">Opening %1$s</string>
     <string name="home_add_site">Add a site</string>
     <string name="home_last_page">Last page</string>
+    <!-- under the keys of the home screen; "Last page" is home_last_page -->
+    <string name="home_keys_hint">Hold OK on Last page to add its site, or on a site to change it</string>
+    <string name="home_keys_hint_sites">Hold OK on a site to change it</string>
+    <!-- puts the main page of the site on a number key of the home screen -->
+    <string name="add_to_home">Add site to home screen</string>
+    <!-- a site, as example.com, and the number key that opens it -->
+    <string name="home_site_added">%1$s is on key %2$d of the home screen</string>
+    <string name="home_site_there">%1$s is already on key %2$d of the home screen</string>
+    <!-- all nine keys are taken; the site, as example.com -->
+    <string name="home_replace_site">All 9 keys are taken. Replace which one with %1$s?</string>
     <string name="home_no_videos">Videos you don\'t finish show up here, so you can carry on later.</string>
     <!-- a time, as 31:20 -->
     <string name="home_carry_on">Carry on from %1$s</string>

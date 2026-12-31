@@ -17,6 +17,7 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.LifecycleCoroutineScope
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
+import androidx.media3.ui.SubtitleView
 import com.phlox.tvwebbrowser.activity.main.defaultCaption
 import com.phlox.tvwebbrowser.AppContext
 import com.phlox.tvwebbrowser.R
@@ -275,10 +276,16 @@ class PlayerScreenView @JvmOverloads constructor(
 
     /** The player never takes the focus while it plays: the page keeps it (the panel and the error take it) */
     private fun bindPlayer() {
+        applySubtitleScale()
         vb.vPlayer.player = player.exoPlayer
         keys.setFullscreen(true)
         stateJob?.cancel()
         stateJob = scope.launch { player.state.collect { render(it) } }
+    }
+
+    private fun applySubtitleScale() {
+        vb.vPlayer.subtitleView?.setFractionalTextSize(
+            SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * AppContext.provideConfig().subtitleScale / 100f)
     }
 
     /** Before the panel or the error takes the focus: the view that has it gets it back when they are gone */
@@ -500,6 +507,14 @@ class PlayerScreenView @JvmOverloads constructor(
         tracks(R.drawable.ic_audio_track, R.string.player_audio, C.TRACK_TYPE_AUDIO, PlayerTracks.audioTracks(state.tracks, parameters, texts))
         tracks(R.drawable.ic_subtitles, R.string.player_subtitles, C.TRACK_TYPE_TEXT,
             PlayerTracks.subtitles(state.tracks, parameters, texts))
+        if (PlayerTracks.subtitles(state.tracks, parameters, texts).any { it.selected && it.choice != PlayerTracks.Choice.Off }) {
+            val config = AppContext.provideConfig()
+            choice(R.drawable.ic_zoom_in, context.getString(R.string.player_subtitle_size), "${config.subtitleScale}%",
+                SUBTITLE_SCALES.map { "$it%" to (it == config.subtitleScale) }) {
+                config.subtitleScale = SUBTITLE_SCALES[it]
+                applySubtitleScale()
+            }
+        }
         val speed = player.speed
         choice(R.drawable.ic_speed, context.getString(R.string.player_speed), PlayerTracks.speedLabel(speed),
             PlayerTracks.SPEEDS.map { PlayerTracks.speedLabel(it) to (it == speed) }) { player.setSpeed(PlayerTracks.SPEEDS[it]) }
@@ -582,6 +597,8 @@ class PlayerScreenView @JvmOverloads constructor(
             return c
         }
 
+        /** Percent of the usual size */
+        private val SUBTITLE_SCALES = listOf(50, 75, 100, 125, 150)
         private val SWALLOWED_KEYS = setOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP,
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_MENU)

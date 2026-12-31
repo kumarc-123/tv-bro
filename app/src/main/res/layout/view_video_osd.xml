@@ -60,7 +60,7 @@ action each). While a seek goes, the bubble over the thumb tells where it goes a
                 android:id="@+id/ivState"
                 android:layout_width="@dimen/video_osd_button_size"
                 android:layout_height="@dimen/video_osd_button_size"
-                android:padding="8dp"
+                android:padding="6dp"
                 android:background="@drawable/ds_video_glyph_bg"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_play"
@@ -158,12 +158,14 @@ action each). While a seek goes, the bubble over the thumb tells where it goes a
                 android:visibility="gone"
                 tools:visibility="visible">
 
-                <TextView
-                    style="@style/Widget.TVBro.KeyCap"
-                    android:layout_width="wrap_content"
-                    android:layout_height="@dimen/ds_key_cap_height"
+                <ImageView
+                    android:layout_width="@dimen/video_osd_key_size"
+                    android:layout_height="@dimen/video_osd_key_size"
+                    android:background="@drawable/ds_key_cap_bg"
                     android:importantForAccessibility="no"
-                    android:text="@string/key_up" />
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_key_up"
+                    app:tint="?attr/tbColorDsOnToast" />
 
                 <TextView
                     android:id="@+id/tvUpHint"
@@ -186,12 +188,14 @@ action each). While a seek goes, the bubble over the thumb tells where it goes a
                 android:visibility="gone"
                 tools:visibility="visible">
 
-                <TextView
-                    style="@style/Widget.TVBro.KeyCap"
-                    android:layout_width="wrap_content"
-                    android:layout_height="@dimen/ds_key_cap_height"
+                <ImageView
+                    android:layout_width="@dimen/video_osd_key_size"
+                    android:layout_height="@dimen/video_osd_key_size"
+                    android:background="@drawable/ds_key_cap_bg"
                     android:importantForAccessibility="no"
-                    android:text="@string/key_down" />
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_key_down"
+                    app:tint="?attr/tbColorDsOnToast" />
 
                 <TextView
                     android:id="@+id/tvHint"

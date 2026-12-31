@@ -188,6 +188,8 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
     interface Callback {
         fun onLongPress(x: Int, y: Int)
         fun onGrabModeChanged(grabMode: Boolean) {}
+        /** Up on the topmost target of a page at its top; @return false if nothing is done about it */
+        fun onPageTop(): Boolean = false
     }
 
     interface CustomScrollCallback {
@@ -300,6 +302,14 @@ class CursorDrawerDelegate(val context: Context, val surface: View, private val 
         // null while the view is not attached to a window
         surface.keyDispatcherState?.reset(this)
         redraw()
+    }
+
+    /**
+     * Another window took the place over the page, or it is gone: the page is told that the mouse left, so the next move
+     * comes to it as a new one (WebView stopped telling pages of the hover after such a window)
+     */
+    fun endHover() {
+        if (!dpadCenterPressed) pointer.detach()
     }
 
     fun canHandleBackNavigation(): Boolean {

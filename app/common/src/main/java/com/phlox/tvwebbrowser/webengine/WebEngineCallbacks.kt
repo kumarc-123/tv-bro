@@ -84,6 +84,8 @@ interface EngineUiHost {
     fun onEditHomePageBookmarkSelected(index: Int)
     fun onPrepareForFullscreen()
     fun onExitFullscreen()
+    /** The remote goes up from the top of the page; @return false if there is nothing over it */
+    fun onPageTop(): Boolean = false
 
     /** The page scrolled vertically to [scrollY] by [dy] (in pixels of the engine view, positive downwards) */
     fun onPageScrolled(scrollY: Int, dy: Int) {}

@@ -150,10 +150,35 @@ class VideoModeControllerTest {
         }
         //only the target moves while the key is held
         assertEquals("seekTo 110.0", calls.last())
-        val target = 100.0 + VideoModeController.STEP + VideoModeController.heldDistance(2.0)
+        val target = 100.0 + VideoModeController.STEP + VideoModeController.heldDistance(2.0, 1000.0)
         assertEquals(target, osd!!.seekTarget!!, 0.001)
         video.dispatchKeyEvent(key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT, 0, downTime, downTime + 2100))
         assertEquals("seekTo $target", calls.last())
+    }
+
+    @Test
+    fun aHeldKeyGetsToMinutesQuickly() {
+        val film = 7200.0
+        assertEquals(30.0, VideoModeController.heldDistance(1.5, film), 0.001)
+        assertEquals(270.0, VideoModeController.heldDistance(3.5, film), 0.001)
+        assertEquals(870.0, VideoModeController.heldDistance(5.5, film), 0.001)
+        //a clip of 5 minutes is still aimed at
+        assertEquals(90.0, VideoModeController.heldDistance(3.5, 300.0), 0.001)
+    }
+
+    /** The built-in player is at the target at once: the user still sees how far the press went */
+    @Test
+    fun aPressIsSeenForAWhileAndPressesAddUp() {
+        enter()
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        video.setMedia(media(position = 110.0))
+        assertEquals(10.0, osd?.seekDelta)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        video.setMedia(media(position = 120.0))
+        assertEquals(20.0, osd?.seekDelta)
+        assertFalse(osd!!.seekHeld)
+        idle(VideoModeController.SEEK_SEEN_MS + 50)
+        assertNull(osd?.seekTarget)
     }
 
     @Test

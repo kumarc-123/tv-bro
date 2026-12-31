@@ -268,14 +268,14 @@ class ShortcutMgrTest {
     }
 
     @Test
-    fun longBackGoesBackByDefault() {
+    fun longBackShowsTheBarByDefault() {
         val mgr = ShortcutMgr(prefs)
         val release = mgr.handleLongBack(commands)!!
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(listOf("goBack"), commands.log)
+        assertEquals(listOf("show_bar"), commands.log)
         release()
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(listOf("goBack"), commands.log)
+        assertEquals(listOf("show_bar"), commands.log)
     }
 
     /** The release would close what the action shows, so it runs after it */
@@ -283,7 +283,7 @@ class ShortcutMgrTest {
     fun longBackRunsAnActionClosedByBackOnRelease() {
         val mgr = ShortcutMgr(prefs)
         mgr.add(Shortcut.VOICE_SEARCH, KeyBinding.LONG_BACK)
-        assertEquals(emptyList<KeyBinding>(), mgr.bindingsOf(Shortcut.NAVIGATE_BACK))
+        assertEquals(emptyList<KeyBinding>(), mgr.bindingsOf(Shortcut.SHOW_BAR))
         val release = mgr.handleLongBack(commands)!!
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(emptyList<String>(), commands.log)
@@ -296,7 +296,7 @@ class ShortcutMgrTest {
     @Test
     fun longBackOfNoActionIsNotTaken() {
         val mgr = ShortcutMgr(prefs)
-        mgr.save(Shortcut.NAVIGATE_BACK, listOf(KeyBinding(KeyEvent.KEYCODE_BACK)))
+        mgr.save(Shortcut.SHOW_BAR, listOf(KeyBinding(KeyEvent.KEYCODE_BACK)))
         assertNull(mgr.handleLongBack(commands))
         assertNull(ShortcutMgr(prefs).handleLongBack(commands))
         shadowOf(Looper.getMainLooper()).idle()

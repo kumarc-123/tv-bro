@@ -51,6 +51,8 @@ internal class WebViewMediaControls(private val webView: WebView, private val co
     private val allFrames = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) &&
             WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
     private var state: MediaState? = null
+    /** What the arrows of the remote go to in a frame of another site, as that frame answered ([PageTargets]): the id, the answer */
+    var onTargets: ((String, JSONObject) -> Unit)? = null
 
     init {
         if (allFrames) {
@@ -67,6 +69,10 @@ internal class WebViewMediaControls(private val webView: WebView, private val co
             JSONObject(data ?: return)
         } catch (e: JSONException) {
             Log.w(TAG, "Bad media state: $data")
+            return
+        }
+        if (json.has("targets")) {
+            json.optJSONObject("answer")?.let { onTargets?.invoke(json.optString("targets"), it) }
             return
         }
         if (json.has("videos")) {
@@ -141,8 +147,10 @@ internal class WebViewMediaControls(private val webView: WebView, private val co
 
         /** The shared scripts first: webview_media.js starts them */
         private fun script(context: Context): String = script
-            ?: listOf("page_videos.js", "media_controls.js", "webview_media.js").joinToString("\n") { name ->
-                context.assets.open(name).bufferedReader().use { it.readText() }
+            ?: listOf("page_videos.js", "media_controls.js", "page_targets.js", "webview_media.js").joinToString("\n") { name ->
+                val text = context.assets.open(name).bufferedReader().use { it.readText() }
+                //an expression, also evaluated in the top frame at each press (PageTargets)
+                if (name == "page_targets.js") "var tvBroPageTargets = $text;" else text
             }.also { script = it }
     }
 }

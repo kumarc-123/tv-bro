@@ -374,6 +374,37 @@ class BrowserControllerTabsTest {
     }
 
     @Test
+    fun leavingTheFirstPageOfAWindowShowsThePageThatOpenedIt() {
+        val (a) = open("https://a.com/", "https://b.com/")
+        controller.changeTab(a)
+        controller.openWindowTab()!!
+        val window = current!!
+        window.fakeEngine.canGoBackValue = true
+        assertTrue(controller.leavePage())
+        assertSame(window, current)
+        window.fakeEngine.canGoBackValue = false
+        assertTrue(controller.leavePage())
+        assertSame(a, current)
+        assertFalse(window in controller.tabsStates)
+        //nothing opened this one
+        assertFalse(controller.leavePage())
+        assertSame(a, current)
+    }
+
+    /** Back while an address is on its way stays on the page shown and does not go past it */
+    @Test
+    fun backStopsAnAddressThatHasNotStarted() {
+        val (a) = open("https://a.com/", "https://b.com/")
+        controller.changeTab(a)
+        a.pageUrl = "https://a.com/"
+        a.url = "https://slow.com/"
+        a.fakeEngine.canGoBackValue = true
+        assertTrue(controller.leavePage())
+        assertEquals("https://a.com/", a.url)
+        assertSame(a, current)
+    }
+
+    @Test
     fun tabIsFoundBySession() {
         val (a, b) = open("https://a.com/", "https://b.com/")
         assertSame(b, controller.findTabBySession(b.fakeEngine))

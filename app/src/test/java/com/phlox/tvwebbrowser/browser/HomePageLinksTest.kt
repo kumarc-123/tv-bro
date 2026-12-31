@@ -77,6 +77,37 @@ class HomePageLinksTest {
     }
 
     @Test
+    fun onlyTheMainPageOfASiteGoesToAKey() = runBlocking {
+        db.favoritesDao().insert(bookmark("a", 0))
+        links.load()
+        val key = links.addSite("https://www.films.example/watch/episode-3?t=50#x")!!
+        assertEquals(2, key.digit)
+        assertFalse(key.wasThere)
+        assertEquals(listOf("https://a.com/", "https://www.films.example/"), links.links.value.map { it.url })
+        assertEquals("films.example", links.links.value.last().title)
+        //another page of it changes nothing
+        val again = links.addSite("https://films.example/other")!!
+        assertTrue(again.wasThere)
+        assertEquals(2, again.digit)
+        assertEquals(2, links.links.value.size)
+        assertEquals(null, links.addSite("about:blank"))
+        //one typed into the form of a new site
+        links.onBookmarkEdited(FavoriteItem().apply { title = "News"; url = "https://news.example/today/1" })
+        assertEquals("https://news.example/", links.links.value.last().url)
+    }
+
+    @Test
+    fun aSiteTakesThePlaceOfAnotherWhenAllKeysAreTaken() = runBlocking {
+        for (i in 0 until 9) db.favoritesDao().insert(bookmark("s$i", i))
+        links.load()
+        assertEquals(null, links.addSite("https://new.example/page"))
+        val key = links.addSite("https://new.example/page", links.keySites()[3])!!
+        assertEquals(4, key.digit)
+        assertEquals(9, links.links.value.size)
+        assertEquals("https://new.example/", links.links.value[3].url)
+    }
+
+    @Test
     fun latestHistoryIsLoaded() = runBlocking {
         config.homePageLinksMode = Config.HomePageLinksMode.LATEST_HISTORY
         visit("https://old.com/", 1)

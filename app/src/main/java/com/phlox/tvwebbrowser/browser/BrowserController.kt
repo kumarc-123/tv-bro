@@ -559,6 +559,28 @@ class BrowserController : ActiveModel() {
         return true
     }
 
+    /**
+     * Back of the remote on the page: back in the history of the tab, or, on the first page of a tab another page
+     * opened, back to that page (the tab closes). While an address the user opened is on its way (the tab still
+     * shows the page before) it only stops, so Back never goes past the page the user sees.
+     * @return false if there is nothing to go back to
+     */
+    fun leavePage(): Boolean {
+        val tab = currentTab.value ?: return false
+        val shown = tab.pageUrl
+        if (shown != null && tab.url != shown) {
+            tab.url = shown
+            stopLoading()
+            return true
+        }
+        if (goBack()) return true
+        val opener = tab.openerTab?.takeIf { it in tabsStates } ?: return false
+        //the opener first, so that closing the tab shows no other one on the way
+        changeTab(opener)
+        closeTab(tab)
+        return true
+    }
+
     fun goForward() {
         val tab = currentTab.value ?: return
         if (tab.webEngine.canGoForward()) {

@@ -17,8 +17,8 @@ enum class Shortcut(
     val action: BrowserAction, val titleResId: Int, val prefsKey: String, vararg val defaultBindings: KeyBinding
 ) {
     //no Alt+arrows: the D-pad keys are reserved for the navigation (NavigationReservedShortcutKeyCodes)
-    //a short BACK opens and closes the bar
-    NAVIGATE_BACK(BrowserAction.NAVIGATE_BACK, R.string.navigate_back, "shortcut_nav_back", KeyBinding.LONG_BACK),
+    //a short BACK goes back by itself (TvShell.menuBackCallback)
+    NAVIGATE_BACK(BrowserAction.NAVIGATE_BACK, R.string.navigate_back, "shortcut_nav_back"),
     NAVIGATE_FORWARD(BrowserAction.NAVIGATE_FORWARD,
         R.string.navigate_forward, "shortcut_nav_forward", KeyBinding(KeyEvent.KEYCODE_FORWARD)),
     NAVIGATE_HOME(BrowserAction.NAVIGATE_HOME, R.string.navigate_home, "shortcut_nav_home",
@@ -63,7 +63,9 @@ enum class Shortcut(
     DOWNLOADS(BrowserAction.DOWNLOADS, R.string.downloads, "shortcut_downloads"),
     INCOGNITO(BrowserAction.INCOGNITO, R.string.incognito_mode, "shortcut_incognito"),
     SETTINGS(BrowserAction.SETTINGS, R.string.settings, "shortcut_settings"),
-    CLOSE_APP(BrowserAction.CLOSE_APP, R.string.close_application, "shortcut_close_app");
+    CLOSE_APP(BrowserAction.CLOSE_APP, R.string.close_application, "shortcut_close_app"),
+    //a short BACK goes through the pages, so a long one is the way to the bar from any of them
+    SHOW_BAR(BrowserAction.SHOW_BAR, R.string.show_bar, "shortcut_show_bar", KeyBinding.LONG_BACK);
 
     /**
      * The action shows what the release of a Back key still held would close: a dialog, the keyboard, the voice input,

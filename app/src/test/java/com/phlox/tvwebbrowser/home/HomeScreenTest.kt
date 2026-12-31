@@ -38,6 +38,7 @@ class HomeScreenTest {
         override fun forget(video: WatchedVideo) { log += "forget ${video.title}" }
         override fun addSite() { log += "add" }
         override fun editSite(site: HomeSite) { log += "edit ${site.name}" }
+        override fun addSiteOf(url: String) { log += "add site of $url" }
         override fun bookmarks() { log += "bookmarks" }
         override fun history() { log += "history" }
     }

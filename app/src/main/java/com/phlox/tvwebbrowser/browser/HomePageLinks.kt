@@ -6,6 +6,8 @@ import com.phlox.tvwebbrowser.model.FavoriteItem
 import com.phlox.tvwebbrowser.model.HomePageLink
 import com.phlox.tvwebbrowser.data.FavoritesRepository
 import com.phlox.tvwebbrowser.data.HistoryRepository
+import com.phlox.tvwebbrowser.home.HomeState
+import com.phlox.tvwebbrowser.home.SiteNames
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -73,12 +75,45 @@ class HomePageLinks(
         load()
     }
 
+    /** Where [addSite] put a site: the number key that opens it */
+    class SiteKey(val digit: Int, val wasThere: Boolean)
+
+    /** The sites on the number keys of the home screen, in their order */
+    fun keySites(): List<HomePageLink> = _links.value.filter { it.url.isNotBlank() }.take(HomeState.MAX_SITES)
+
+    /**
+     * Puts the site of the page [url] on the first free number key of the home screen, or in the place of [replace]:
+     * always its main page, never the page itself, under the name of its host.
+     * @return its key (also when it has one already), null when all are taken and there is no [replace]
+     */
+    suspend fun addSite(url: String, replace: HomePageLink? = null): SiteKey? {
+        val page = SiteNames.mainPageOf(url) ?: return null
+        val host = SiteNames.hostOf(page)
+        fun digit() = keySites().indexOfFirst { SiteNames.hostOf(it.url) == host } + 1
+        digit().let { if (it > 0) return SiteKey(it, wasThere = true) }
+        val item = if (replace != null) {
+            replace.favoriteId?.let { favorites.get(it) } ?: return null
+        } else {
+            if (keySites().size >= HomeState.MAX_SITES) return null
+            FavoriteItem()
+        }
+        item.title = host
+        item.url = page
+        item.destUrl = null
+        item.favicon = null
+        item.description = null
+        item.validUntil = null
+        onBookmarkEdited(item)
+        return SiteKey(digit(), wasThere = false)
+    }
+
     /**
      * Saves the bookmark edited (or created, if its id is 0: it goes after the others of the folder the page
-     * shows) by the user and updates the links.
+     * shows, with the main page of its site) by the user and updates the links.
      */
     suspend fun onBookmarkEdited(item: FavoriteItem) {
         if (item.id == 0L) {
+            item.url = item.url?.let { SiteNames.mainPageOf(it) ?: it }
             favorites.add(item, favorites.existingFolder(config.homePageBookmarksFolder), last = true)
         } else {
             favorites.save(item)

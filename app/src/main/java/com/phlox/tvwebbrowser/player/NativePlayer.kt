@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -21,6 +22,7 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import com.phlox.tvwebbrowser.activity.main.VideoModeController
 import com.phlox.tvwebbrowser.net.Referrer
 import com.phlox.tvwebbrowser.utils.ExternalVideoPlayer
@@ -112,6 +114,7 @@ class NativePlayer(context: Context) {
         val renderers = DefaultRenderersFactory(context).setEnableDecoderFallback(true)
         val player = ExoPlayer.Builder(context, renderers)
             .setLoadControl(loadControl.build())
+            .setBandwidthMeter(bandwidthMeter(context))
             .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, referring)))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
@@ -219,6 +222,7 @@ class NativePlayer(context: Context) {
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             if (events.contains(Player.EVENT_RENDERED_FIRST_FRAME)) firstFrame = true
+            if (events.contains(Player.EVENT_TRACKS_CHANGED)) logQualities(player.currentTracks)
             update()
         }
     }
@@ -255,6 +259,29 @@ class NativePlayer(context: Context) {
     companion object {
         private const val USER_AGENT = "User-Agent"
         private const val REFRESH_MS = 1000L
+        private const val TAG = "NativePlayer"
+        /**
+         * Bits per second the connection is taken for until it is measured: ExoPlayer guesses by the country and starts
+         * with a small picture. A TV is mostly on a good connection; where it is not the player goes down by itself
+         */
+        private const val FIRST_BITRATE = 15_000_000L
+        private var bandwidthMeter: DefaultBandwidthMeter? = null
+
+        /** One for all videos: the next one starts with what the last one measured */
+        private fun bandwidthMeter(context: Context): DefaultBandwidthMeter = bandwidthMeter
+            ?: DefaultBandwidthMeter.Builder(context).setInitialBitrateEstimate(FIRST_BITRATE).build()
+                .also { bandwidthMeter = it }
+
+        /** The heights the stream has, without its address: whether a small picture is the stream or the choice */
+        private fun logQualities(tracks: Tracks) {
+            val heights = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }.flatMap { group ->
+                (0 until group.length).map { i ->
+                    "${group.getTrackFormat(i).height}p" + (if (group.isTrackSelected(i)) "*" else "") +
+                            if (group.isTrackSupported(i)) "" else " (unsupported)"
+                }
+            }
+            if (heights.isNotEmpty()) Log.i(TAG, "Qualities: ${heights.joinToString()}")
+        }
 
         /** Streams by their manifests; files by what the server says */
         fun mimeType(kind: PageVideo.Kind): String? = when (kind) {

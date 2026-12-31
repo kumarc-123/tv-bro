@@ -1,5 +1,6 @@
 package com.phlox.tvwebbrowser.webengine.webview
 
+import org.json.JSONObject
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -833,6 +834,11 @@ open class WebViewEx(context: Context, val callback: Callback, val jsInterface: 
 
     /** A media key of the remote for the media of the page */
     fun mediaCommand(command: MediaCommand) = mediaControls.command(command)
+
+    /** See [WebViewMediaControls.onTargets] */
+    fun setFrameTargetsListener(listener: (String, JSONObject) -> Unit) {
+        mediaControls.onTargets = listener
+    }
 
     /** The engine drops the view: the playlists it reads are not waited for */
     fun releaseMediaControls() = mediaControls.close()

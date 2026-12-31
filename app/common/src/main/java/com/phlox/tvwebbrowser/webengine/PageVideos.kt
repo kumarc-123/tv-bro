@@ -27,8 +27,9 @@ data class PageVideo(
     enum class Kind {
         FILE, HLS, DASH,
         /**
-         * An XML file the page fetched, which may be the manifest of a DASH stream without its extension and type: the
-         * engine reads it ([HlsPlaylists]), and [PageVideoList] gives it as [DASH] only if it is one, else never
+         * A file the page fetched that may be the manifest of a stream without its extension and type (XML: DASH; one
+         * named as a playlist: the master of an HLS stream): the engine reads it ([HlsPlaylists]), and [PageVideoList]
+         * gives it as [DASH] or [HLS] only if it is one, else never
          */
         XML
     }
@@ -114,6 +115,9 @@ data class PageVideoMatch(val video: PageVideo?, val choices: List<PageVideo> = 
             if (fitting.count { it == true } == 1 && fitting.none { it == null }) {
                 return PageVideoMatch(streams[fitting.indexOf(true)])
             }
+            //the page loads the qualities of one stream without a playlist that lists them (or that one was not seen)
+            streams.filterIndexed { i, _ -> fitting[i] == true }.takeIf { it.size > 1 && fitting.none { f -> f == null } }
+                ?.let { PageVideoUrls.bestQuality(it) }?.let { return PageVideoMatch(it) }
             //those that last as long as the media first
             return PageVideoMatch(null, known.indices.sortedBy { if (fitting[it] == true) 0 else 1 }.map { known[it] },
                 known.filterIndexed { i, _ -> fitting[i] == true }.map { it.url }.toSet())
@@ -169,6 +173,23 @@ object PageVideoUrls {
             mime in XML_TYPES -> PageVideo.Kind.XML
             else -> null
         }
+    }
+
+    private val HEIGHT = Regex("(?<![0-9])(2160|1440|1080|720|576|540|480|360|240|144)(?=p|[^0-9]|$)")
+
+    /** The height of the picture the address of one quality of a stream names (`hls/720/index.m3u8`), null for none */
+    fun heightOf(url: String): Int? = pathOf(url)?.let { HEIGHT.findAll(it).lastOrNull()?.value?.toInt() }
+
+    /** The address without its height: the same for the qualities of one stream that differ in nothing else */
+    private fun withoutHeight(url: String): String? {
+        val address = url.substringBefore('?').substringBefore('#')
+        return HEIGHT.findAll(address).lastOrNull()?.let { address.replaceRange(it.range, "*") }
+    }
+
+    /** The best of the [streams] when they are the qualities of one stream by their addresses, else null */
+    fun bestQuality(streams: List<PageVideo>): PageVideo? {
+        val stream = streams.firstOrNull()?.let { withoutHeight(it.url) } ?: return null
+        return if (streams.all { withoutHeight(it.url) == stream }) streams.maxByOrNull { heightOf(it.url) ?: 0 } else null
     }
 
     /** By the extension of the path; "video/\*" when it has none known */
@@ -261,31 +282,61 @@ class PageVideoList<F : Any>(private val limit: Int = 50, private val playlists:
      * The files to read ([HlsPlaylists]): the XML files the frames fetched (DASH manifests or not), and the HLS
      * playlists where the addresses leave the streams of a frame unclear: all of those of each frame that has more
      * than one stream by its addresses (a master with qualities that lie elsewhere, or another stream, an ad, whose
-     * duration tells it apart)
+     * duration tells it apart). A playlist that hides others of its folder as its variants is read too: if it is no
+     * master, only one quality (the first the page played), they are read as well ([bestOf])
      */
     fun unclearStreams(): List<PageVideo> = frames.values.flatMap { videos ->
         val xml = videos.filter { it.kind == PageVideo.Kind.XML }
         val streams = withoutVariants(resolved(videos)).count { it.kind != PageVideo.Kind.FILE }
-        xml + if (streams > 1) videos.filter { it.kind == PageVideo.Kind.HLS } else emptyList()
+        val hidden = groups(resolved(videos)).values.filter { it.size > 1 }.flatMap { group ->
+            if (playlists(group.first().url) is HlsPlaylist.Media) group else group.take(1)
+        }
+        (xml + if (streams > 1) videos.filter { it.kind == PageVideo.Kind.HLS } else hidden).distinctBy { it.url }
     }
 
-    /** The XML files that were read: the DASH manifests among them as DASH, the others left out */
+    /** The files that may be manifests and were read: DASH manifests as DASH, HLS masters as HLS, the others left out */
     private fun resolved(videos: List<PageVideo>): List<PageVideo> = videos.mapNotNull { video ->
         if (video.kind != PageVideo.Kind.XML) video
-        else if (playlists(video.url) == HlsPlaylist.Dash) video.copy(kind = PageVideo.Kind.DASH)
-        else null
+        else when (playlists(video.url)) {
+            HlsPlaylist.Dash -> video.copy(kind = PageVideo.Kind.DASH)
+            is HlsPlaylist.Master -> video.copy(kind = PageVideo.Kind.HLS)
+            else -> null
+        }
     }
 
     private fun withoutVariants(videos: List<PageVideo>): List<PageVideo> {
+        val groups = groups(videos)
+        return videos.mapNotNull { video ->
+            if (video.kind != PageVideo.Kind.HLS) video else groups[video.url]?.let { bestOf(it) }
+        }.distinctBy { it.url }
+    }
+
+    /** The HLS streams by the address of their first playlist, each with the playlists its address hides as its variants */
+    private fun groups(videos: List<PageVideo>): Map<String, List<PageVideo>> {
         //listed by a master that was read
         val listed = videos.flatMapTo(HashSet()) { (playlists(it.url) as? HlsPlaylist.Master)?.playlists ?: emptySet() }
-        val masters = ArrayList<String>()
-        return videos.filter { video ->
-            if (video.kind != PageVideo.Kind.HLS) return@filter true
-            if (video.url in listed || masters.any { PageVideoUrls.isVariantOf(video.url, it) }) return@filter false
-            masters += video.url
-            true
+        val groups = LinkedHashMap<String, MutableList<PageVideo>>()
+        for (video in videos) {
+            if (video.kind != PageVideo.Kind.HLS || video.url in listed) continue
+            val master = groups.keys.firstOrNull { PageVideoUrls.isVariantOf(video.url, it) }
+            groups.getOrPut(master ?: video.url) { ArrayList() } += video
         }
+        return groups
+    }
+
+    /**
+     * The playlist to play of a [groups] entry: the first, mostly the master. If it was read and is one quality only (the
+     * first the page played, a small one), then the master among the others, else the highest quality their addresses name
+     */
+    private fun bestOf(group: List<PageVideo>): PageVideo {
+        val first = group.first()
+        val media = playlists(first.url) as? HlsPlaylist.Media ?: return first
+        group.firstOrNull { playlists(it.url) is HlsPlaylist.Master }?.let { return it }
+        val height = PageVideoUrls.heightOf(first.url) ?: return first
+        return group.filter { video ->
+            val other = playlists(video.url) as? HlsPlaylist.Media
+            other != null && kotlin.math.abs(other.duration - media.duration) <= maxOf(2.0, 0.01 * media.duration)
+        }.maxByOrNull { PageVideoUrls.heightOf(it.url) ?: 0 }?.takeIf { (PageVideoUrls.heightOf(it.url) ?: 0) > height } ?: first
     }
 
     /** What one frame does not tell about a video, another one may */

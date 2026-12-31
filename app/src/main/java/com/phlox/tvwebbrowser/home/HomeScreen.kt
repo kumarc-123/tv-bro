@@ -80,6 +80,8 @@ interface HomeActions {
     fun forget(video: WatchedVideo)
     fun addSite()
     fun editSite(site: HomeSite)
+    /** The site of the page [url] goes to a number key */
+    fun addSiteOf(url: String)
     fun bookmarks()
     fun history()
 }
@@ -299,11 +301,18 @@ private fun Keypad(
             ActionKey(R.drawable.ic_favorites, stringResource(R.string.bookmarks), focusable(HomeFocus.BOOKMARKS), actions::bookmarks)
             val lastPage = state.lastPage
             if (lastPage != null) {
-                PageKey(0, stringResource(R.string.home_last_page), lastPage, loadLogo, focusable(HomeFocus.KEY_0)) { actions.open(lastPage) }
+                PageKey(0, stringResource(R.string.home_last_page), lastPage, loadLogo, focusable(HomeFocus.KEY_0),
+                    onLongClick = if (state.canEditSites) ({ actions.addSiteOf(lastPage) }) else null,
+                    longClickLabel = stringResource(R.string.add_to_home)) { actions.open(lastPage) }
             } else {
                 EmptyKey(0, stringResource(R.string.home_last_page))
             }
             ActionKey(R.drawable.ic_history, stringResource(R.string.history), focusable(HomeFocus.HISTORY), actions::history)
+        }
+        //long presses are not found by themselves
+        if (state.canEditSites && (state.sites.isNotEmpty() || state.lastPage != null)) {
+            Label(stringResource(if (state.lastPage != null) R.string.home_keys_hint else R.string.home_keys_hint_sites),
+                HomeType.Caption, HomeColors.Muted)
         }
     }
 }
@@ -336,10 +345,10 @@ private fun RowScope.SiteKey(
 @Composable
 private fun RowScope.PageKey(
     digit: Int, label: String, url: String, loadLogo: LogoLoader, modifier: Modifier,
-    onLongClick: (() -> Unit)? = null, onClick: () -> Unit
+    onLongClick: (() -> Unit)? = null, longClickLabel: String = stringResource(R.string.edit), onClick: () -> Unit
 ) {
     Item(modifier.weight(1f).fillMaxHeight(), KeyShape, HomeColors.Raised, HomeColors.Text, onLongClick = onLongClick,
-        onLongClickLabel = stringResource(R.string.edit), onClick = onClick) { colors ->
+        onLongClickLabel = longClickLabel, onClick = onClick) { colors ->
         KeyFace(digit, label, colors.ink) { Logo(url, if (digit == 0) SiteNames.hostOf(url) ?: label else label, loadLogo) }
     }
 }

@@ -51,7 +51,9 @@ class VideoModeController(private val host: Host) {
                    /** What Down does, drawn after its key cap ("Built-in player", "Video settings") */
                    val hint: String? = null,
                    /** What Up does, drawn before the hint of Down ("Cursor") */
-                   val upHint: String? = null)
+                   val upHint: String? = null,
+                   /** The key of the seek is held: it goes faster and faster */
+                   val seekHeld: Boolean = false)
 
     private val handler = Handler(Looper.getMainLooper())
     private var fullscreen = false
@@ -130,9 +132,12 @@ class VideoModeController(private val host: Host) {
     // already, whether the key is held
     private var seekKey = 0
     private var seekStart = 0.0
+    /** Where the first of the presses that follow each other started: the bar tells the distance from there */
+    private var seekOrigin = 0.0
     private var seekTarget: Double? = null
     private var seekSent = 0.0
     private var seekHeld = false
+    private var seekSentAt = 0L
     /** Until when the seek bar shows [seekTarget] rather than the position the page reports */
     private var seekShownUntil = 0L
     /** Until when the seek bar shows while the video plays */
@@ -164,8 +169,9 @@ class VideoModeController(private val host: Host) {
         }
         val target = seekTarget
         if (target != null && !seekHeld && media != null && abs(media.position - target) < SEEK_REACHED_TOLERANCE) {
-            //the page reached the seek: the bar follows its position again
-            seekShownUntil = 0
+            //the page reached the seek: the bar follows its position again, once the user saw how far it went (the
+            //built-in player is there at once)
+            seekShownUntil = min(seekShownUntil, seekSentAt + SEEK_SEEN_MS)
         }
         update()
     }
@@ -223,8 +229,10 @@ class VideoModeController(private val host: Host) {
         if (event.repeatCount == 0 || event.keyCode != seekKey) {
             //a new press: the other direction ends the one held
             endSeek(apply = true)
+            val goesOn = seekTarget != null && now < seekShownUntil
             seekKey = event.keyCode
             seekStart = currentPosition(media, now)
+            if (!goesOn) seekOrigin = seekStart
             seekHeld = false
             val target = inside(media, seekStart + sign * STEP)
             seekTarget = target
@@ -233,7 +241,7 @@ class VideoModeController(private val host: Host) {
         } else {
             seekHeld = true
             val heldSeconds = (event.eventTime - event.downTime) / 1000.0
-            seekTarget = inside(media, seekStart + sign * (STEP + heldDistance(heldSeconds)))
+            seekTarget = inside(media, seekStart + sign * (STEP + heldDistance(heldSeconds, media.duration)))
         }
         seekShownUntil = now + SEEK_SHOWN_MS
         showOsd()
@@ -261,6 +269,7 @@ class VideoModeController(private val host: Host) {
     private fun send(media: MediaState, target: Double) {
         if (media.duration != null) host.seekTo(target) else host.seekBy(target - seekSent)
         seekSent = target
+        seekSentAt = SystemClock.elapsedRealtime()
     }
 
     /** Ends the seek of a held key, going to its target when [apply] */
@@ -332,8 +341,8 @@ class VideoModeController(private val host: Host) {
             host.renderOsd(null)
             return
         }
-        host.renderOsd(Osd(media, target, target?.let { it - seekStart }, hint.takeIf { !inPage },
-            if (inPage) pageHint else upHint))
+        host.renderOsd(Osd(media, target, target?.let { it - seekOrigin }, hint.takeIf { !inPage },
+            if (inPage) pageHint else upHint, seekHeld))
         //the next change: the end of the seek shown or of the bar while it plays
         val next = listOf(seekShownUntil, osdUntil).filter { it > now }.minOrNull() ?: return
         handler.postDelayed(updateRunnable, next - now)
@@ -346,6 +355,8 @@ class VideoModeController(private val host: Host) {
         /** The seek bar with a new hint, as when the video goes fullscreen with a stream the built-in player can play */
         const val HINT_SHOWN_MS = 5000L
         private const val SEEK_SHOWN_MS = 2000L
+        /** How long a seek shows at least, also when the video is there at once */
+        const val SEEK_SEEN_MS = 1000L
         /** Seconds: a position this near to the target means the page got there */
         private const val SEEK_REACHED_TOLERANCE = 1.5
         private val VIDEO_KEYS = setOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP,
@@ -353,12 +364,20 @@ class VideoModeController(private val host: Host) {
             KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A)
 
         /**
-         * Seconds a held key seeks beyond the first [STEP], [heldSeconds] after it went down (the repeat of the
-         * key starts after about half a second): 20 seconds per second, then 60 after 2 s, 180 after 5 s.
+         * Seconds a held key seeks beyond the first [STEP], [heldSeconds] after it went down (the repeat of the key
+         * starts after about half a second): 30 seconds of the video per second, 2 minutes per second after 1 s and 5
+         * after 3 s. In a video of [duration] seconds never more than a twentieth of it per second (but 30 seconds), so
+         * a short one can still be aimed at.
          */
-        fun heldDistance(heldSeconds: Double): Double {
+        fun heldDistance(heldSeconds: Double, duration: Double? = null): Double {
             val t = max(0.0, heldSeconds - 0.5)
-            return 20 * min(t, 2.0) + 60 * (min(t, 5.0) - 2).coerceAtLeast(0.0) + 180 * (t - 5).coerceAtLeast(0.0)
+            val most = if (duration == null) FASTEST else max(SLOWEST, duration / 20)
+            return SLOWEST * min(t, 1.0) + min(FAST, most) * (min(t, 3.0) - 1).coerceAtLeast(0.0) +
+                    min(FASTEST, most) * (t - 3).coerceAtLeast(0.0)
         }
+
+        private const val SLOWEST = 30.0
+        private const val FAST = 120.0
+        private const val FASTEST = 300.0
     }
 }
